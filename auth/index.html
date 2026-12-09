@@ -343,6 +343,25 @@
   
   
     <li class="md-tabs__item">
+      <a href="../operations/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Operation Catalogue
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
       <a href="../browser-automation/" class="md-tabs__link">
         
   
@@ -545,10 +564,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#how-to-obtain-them" class="md-nav__link">
+  <a href="#how-to-obtain-it" class="md-nav__link">
     <span class="md-ellipsis">
       
-        How to obtain them
+        How to obtain it
       
     </span>
   </a>
@@ -729,6 +748,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../operations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Operation Catalogue
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../browser-automation/" class="md-nav__link">
         
   
@@ -842,10 +888,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#how-to-obtain-them" class="md-nav__link">
+  <a href="#how-to-obtain-it" class="md-nav__link">
     <span class="md-ellipsis">
       
-        How to obtain them
+        How to obtain it
       
     </span>
   </a>
@@ -999,7 +1045,7 @@ pass an empty string.</p>
 payments, and all features. Never share it with anyone and store it
 in a <code>.env</code> file that is excluded from version control via <code>.gitignore</code>.</p>
 </div>
-<h3 id="how-to-obtain-them">How to obtain them<a class="headerlink" href="#how-to-obtain-them" title="Permanent link">&para;</a></h3>
+<h3 id="how-to-obtain-it">How to obtain it<a class="headerlink" href="#how-to-obtain-it" title="Permanent link">&para;</a></h3>
 <ol>
 <li>Open Chrome and navigate to <code>https://creators.spotify.com</code>.</li>
 <li>Log in with your Spotify account.</li>
@@ -1007,6 +1053,8 @@ in a <code>.env</code> file that is excluded from version control via <code>.git
 <li>Go to <strong>Application → Cookies → <code>https://creators.spotify.com</code></strong>.</li>
 <li>Copy the <strong>Value</strong> column for <code>sp_dc</code>.</li>
 </ol>
+<p><code>sp_dc</code> is long-lived but does expire. When <code>_authenticate()</code> starts
+failing, repeat the steps above and replace the stored value.</p>
 <hr />
 <h2 id="step-2-find-your-show-id">Step 2 — Find Your Show ID<a class="headerlink" href="#step-2-find-your-show-id" title="Permanent link">&para;</a></h2>
 <p>You can read your Show ID directly from the Spotify for Creators URL:</p>
@@ -1030,8 +1078,10 @@ Python library to exchange your cookie for a short-lived Bearer token.</p>
 </span><span id="__span-3-8"><a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a>    <span class="n">sp_key</span><span class="o">=</span><span class="s2">""</span><span class="p">,</span>  <span class="c1"># required arg, but ignored — sp_dc alone authenticates</span>
 </span><span id="__span-3-9"><a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a><span class="p">)</span>
 </span><span id="__span-3-10"><a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a><span class="n">connector</span><span class="o">.</span><span class="n">_authenticate</span><span class="p">()</span>   <span class="c1"># internal method</span>
-</span><span id="__span-3-11"><a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a><span class="n">bearer</span> <span class="o">=</span> <span class="n">connector</span><span class="o">.</span><span class="n">_bearer</span>  <span class="c1"># internal property — short-lived JWT</span>
+</span><span id="__span-3-11"><a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a><span class="n">bearer</span> <span class="o">=</span> <span class="n">connector</span><span class="o">.</span><span class="n">_bearer</span>  <span class="c1"># internal property — short-lived access token</span>
 </span></code></pre></div>
+<p>The Bearer token is short-lived. Long-running jobs should call
+<code>_authenticate()</code> again rather than cache the token across runs.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
 <p><code>_authenticate()</code> and <code>_bearer</code> are internal (private) attributes of the
@@ -1059,9 +1109,12 @@ OAuth client ID embedded in the S4C web app and is the same for all users.</p>
 </span></code></pre></div>
 <div class="admonition warning">
 <p class="admonition-title">Warning</p>
-<p>The <code>Origin</code> and <code>Referer</code> headers are required for POST requests.
-Omitting them can cause the server to reject the request.</p>
+<p>The <code>Origin</code> and <code>Referer</code> headers are required for POST requests to the
+anchor.fm REST API. Omitting them can cause the server to reject the
+request.</p>
 </div>
+<p>The GraphQL endpoint takes the same Bearer token but a different request
+body — see <a href="../graphql/#request-format">GraphQL API → Request Format</a>.</p>
 <hr />
 <h2 id="env-template">.env Template<a class="headerlink" href="#env-template" title="Permanent link">&para;</a></h2>
 <div class="language-ini highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="na">SP_DC</span><span class="o">=</span><span class="s">your_sp_dc_value_here</span>

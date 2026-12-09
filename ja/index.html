@@ -341,6 +341,25 @@
   
   
     <li class="md-tabs__item">
+      <a href="operations/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  操作一覧
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
       <a href="browser-automation/" class="md-tabs__link">
         
   
@@ -562,10 +581,27 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="調査方法">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        各記述の確からしさ
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
-  <a href="#_6" class="md-nav__link">
+  <a href="#_7" class="md-nav__link">
     <span class="md-ellipsis">
       
         お問い合わせ
@@ -652,6 +688,33 @@
     
   
     GraphQL API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="operations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    操作一覧
   
 
     
@@ -830,10 +893,27 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="調査方法">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        各記述の確からしさ
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
-  <a href="#_6" class="md-nav__link">
+  <a href="#_7" class="md-nav__link">
     <span class="md-ellipsis">
       
         お問い合わせ
@@ -872,7 +952,15 @@
 内部 HTTP / GraphQL API を解説しています。ブラウザトラフィック解析・GraphQL スキーマ
 イントロスペクション・JavaScript バンドル AST 解析により発見されたエンドポイントを
 体系的にまとめています。</p>
-<p><strong>最終調査日：2026-06-12</strong></p>
+<p><strong>最終調査日：2026-12-09</strong> · <a href="changelog/">更新履歴</a></p>
+<div class="admonition danger">
+<p class="admonition-title">API変更（2026年10月）：GraphQL は Persisted Query 必須に</p>
+<p>2026-10-01 頃から、GraphQL エンドポイントは生のクエリ文字列とスキーマ
+イントロスペクションを拒否するようになった。呼び出せるのは公式 Web アプリが
+登録した操作だけで、<code>operationName</code> + <code>sha256Hash</code> で指定する。ハッシュは
+Web アプリの公開 JavaScript バンドルに載っている — <a href="graphql/#request-format">GraphQL API → リクエスト形式</a>
+を参照。REST API は影響を受けない。</p>
+</div>
 <div class="admonition info">
 <p class="admonition-title">プラットフォーム変更（2026-06-11）：再生数（Plays）の定義変更</p>
 <p>2026-06-11、Spotify は <strong>Plays（再生数）</strong> の定義を「<strong>30秒以上の視聴 = 1再生</strong>」に
@@ -894,14 +982,15 @@
 </span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>         │       ← Anchor 買収後も現役。Python + requests で叩ける
 </span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>         │
 </span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>         ├─ GraphQL API  (creators-graph.spotify.com/v2/graph-pq)
-</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>         │    └─ アナリティクス・コメント・トランスクリプト・章立て等
+</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>         │    └─ アナリティクス・コメント・投票（ポール）・トランスクリプト・章立て等
 </span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>         │       ← 新機能はこちらに移行中
-</span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>         │
-</span><span id="__span-0-11"><a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>         ├─ Next.js データ API  (creators.spotify.com/interactivity/_next/data/)
-</span><span id="__span-0-12"><a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>         │    └─ コメントページの SSR データ取得
-</span><span id="__span-0-13"><a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>         │
-</span><span id="__span-0-14"><a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>         └─ spotifyconnector / generic.wg.spotify.com/podcasters/v0
-</span><span id="__span-0-15"><a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>              └─ Bearer トークン取得・エピソード一覧取得（非公式 Python ライブラリ）
+</span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>         │       ← Persisted Query のみ（2026年10月以降）
+</span><span id="__span-0-11"><a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>         │
+</span><span id="__span-0-12"><a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>         ├─ Next.js データ API  (creators.spotify.com/interactivity/_next/data/)
+</span><span id="__span-0-13"><a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>         │    └─ コメントページの SSR データ取得
+</span><span id="__span-0-14"><a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>         │
+</span><span id="__span-0-15"><a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>         └─ spotifyconnector / generic.wg.spotify.com/podcasters/v0
+</span><span id="__span-0-16"><a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>              └─ Bearer トークン取得・エピソード一覧取得（非公式 Python ライブラリ）
 </span></code></pre></div>
 <h3 id="_2">使い分け<a class="headerlink" href="#_2" title="Permanent link">&para;</a></h3>
 <table>
@@ -917,8 +1006,20 @@
 <td>anchor.fm REST API</td>
 </tr>
 <tr>
-<td>アナリティクス・コメント・トランスクリプトを取得したい</td>
-<td>GraphQL API</td>
+<td>エピソードを作成・音声/動画をアップロードまたは差し替え・予約公開したい</td>
+<td>anchor.fm REST API</td>
+</tr>
+<tr>
+<td>予約中を含むエピソード一覧を取得したい</td>
+<td>anchor.fm REST API（<code>episodePage</code>）</td>
+</tr>
+<tr>
+<td>アナリティクス・コメントを取得／コメントをモデレート／投票を管理したい</td>
+<td>GraphQL API（Persisted Query）</td>
+</tr>
+<tr>
+<td>公開済みエピソードの公開日時を変更したい</td>
+<td>ブラウザ自動化</td>
 </tr>
 <tr>
 <td>Bearer トークンを取得したい</td>
@@ -968,11 +1069,15 @@
 </tr>
 <tr>
 <td><a href="rest-api/">REST API リファレンス</a></td>
-<td>anchor.fm REST エンドポイント全一覧（1-A 〜 1-Z、エピソード削除含む）</td>
+<td>anchor.fm REST エンドポイント全一覧（1-A 〜 1-Z、エピソード削除含む）・メディアアップロード（6-A〜6-D）・失敗したアップロードからの復旧・公開済み回の音源差し替え</td>
 </tr>
 <tr>
 <td><a href="graphql/">GraphQL API</a></td>
-<td>GraphQL クエリ・ミューテーション全一覧 — アナリティクス（概要 / エンゲージメント / リテンション / オーディエンス成長 / ベンチマーク / ディスカバリーファネル / AIインサイト）・コメント・トランスクリプト・チャプター</td>
+<td>Persisted Query のリクエスト形式とハッシュの入手先、アナリティクス（概要 / エンゲージメント / リテンション / ベンチマーク / ディスカバリーファネル / AIインサイト）・コメント・投票</td>
+</tr>
+<tr>
+<td><a href="operations/">操作一覧</a></td>
+<td>登録済み GraphQL 操作 245 件と変数の一覧（公開バンドルから生成）</td>
 </tr>
 <tr>
 <td><a href="recipes/">レシピ・実装例</a></td>
@@ -980,7 +1085,7 @@
 </tr>
 <tr>
 <td><a href="browser-automation/">ブラウザ自動化</a></td>
-<td>UI操作のみで可能な処理の Playwright レシピ</td>
+<td>エピソードウィザードの Playwright レシピ</td>
 </tr>
 <tr>
 <td><a href="changelog/">更新履歴</a></td>
@@ -990,19 +1095,55 @@
 </table>
 <hr />
 <h2 id="_5">調査方法<a class="headerlink" href="#_5" title="Permanent link">&para;</a></h2>
-<p>エンドポイントは以下の3つの手法を組み合わせて発見した。</p>
+<p>エンドポイントは以下の4つの手法を組み合わせて発見した。</p>
 <ul>
 <li><strong>ブラウザトラフィックキャプチャ</strong> — JavaScript の <code>fetch</code> / <code>XHR</code> インターセプターを
   DevTools から注入し、テスト用ショーでエピソード作成・更新・削除・コメント承認/削除/
   返信/ピン留め/ブロックなどの実操作を行い、ペイロードを確認</li>
-<li><strong>GraphQL スキーマイントロスペクション + 実クエリ</strong> — 本番ショーに対する実測検証</li>
-<li><strong>JavaScript バンドル AST 解析</strong> — S4C アナリティクス マイクロフロントエンドの
-  バンドルから GraphQL オペレーション AST を抽出・再構成</li>
+<li><strong>GraphQL スキーマイントロスペクション + 実クエリ</strong> — 本番ショーに対する実測検証
+  （2026年9月まで可能。現在はエンドポイントがどちらも受け付けない）</li>
+<li><strong>JavaScript バンドル AST 解析</strong> — 公開されている3つの Web アプリバンドル
+  （analytics・interactivity・dashboard）から、登録済みの GraphQL ドキュメントとハッシュを
+  抽出する。現在は GraphQL API が何を提供しているかを知る唯一の方法で、ログインは不要</li>
+<li><strong>実運用での利用</strong> — ここに書いたアップロード・予約公開・音源差し替え・アナリティクスの
+  各ルートは、著者自身の公開・レポート用スクリプトで動いている。2026年6月以降の訂正の
+  大半はここから出ている</li>
 </ul>
 <p>初回調査：<strong>2026年5月25日〜26日</strong> ／
-最終調査：<strong>2026年6月12日</strong>（詳細は<a href="changelog/">更新履歴</a>）</p>
+最終調査：<strong>2026年12月9日</strong>（詳細は<a href="changelog/">更新履歴</a>）</p>
+<h3 id="_6">各記述の確からしさ<a class="headerlink" href="#_6" title="Permanent link">&para;</a></h3>
+<p>各ページは、主張に観測した日付を添えている。目安は次のとおり。</p>
+<table>
+<thead>
+<tr>
+<th>表記</th>
+<th>意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>「検証済み」「実測」＋日付、または確認元のライブの情報源を明記した「確認」</td>
+<td>その日のライブの API レスポンスまたはブラウザセッションで観測した</td>
+</tr>
+<tr>
+<td>「バンドルで確認」「登録済み」＋日付</td>
+<td>その日の公開 JavaScript バンドルに存在していた — 操作が存在する証拠であり、実行したという意味ではない</td>
+</tr>
+<tr>
+<td>「バンドルから」「未実行」</td>
+<td>名前と変数だけが分かっている。筆者らは実行していない</td>
+</tr>
+<tr>
+<td>「推定」</td>
+<td>命名や対称性からの推測</td>
+</tr>
+</tbody>
+</table>
+<p>2026年5〜7月の観測は最初の調査セッションのもので、ページに明記がない限り、その後の更新では
+再確認していない。</p>
+<p>数か月より古い記述は変わっている可能性がある — これらは非公開 API である。</p>
 <hr />
-<h2 id="_6">お問い合わせ<a class="headerlink" href="#_6" title="Permanent link">&para;</a></h2>
+<h2 id="_7">お問い合わせ<a class="headerlink" href="#_7" title="Permanent link">&para;</a></h2>
 <p>誤りやAPI仕様の変更を発見した場合は、X（Twitter）までご連絡ください：<a href="https://x.com/HiguchiKi">@HiguchiKi</a></p>
 
 

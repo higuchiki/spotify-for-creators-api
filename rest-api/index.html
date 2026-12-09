@@ -343,6 +343,25 @@
   
   
     <li class="md-tabs__item">
+      <a href="../operations/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Operation Catalogue
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
       <a href="../browser-automation/" class="md-tabs__link">
         
   
@@ -1158,6 +1177,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="1-X. Show Settings Page Endpoints">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#episodepage-list-episodes-including-scheduled-ones" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        episodePage — list episodes including scheduled ones
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1332,6 +1368,45 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#recovering-from-a-failed-upload" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Recovering from a Failed Upload
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#replacing-the-audio-of-a-published-episode" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Replacing the Audio of a Published Episode
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Replacing the Audio of a Published Episode">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#checking-which-file-is-live" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Checking which file is live
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1355,6 +1430,33 @@
     
   
     GraphQL API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../operations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Operation Catalogue
   
 
     
@@ -2073,6 +2175,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="1-X. Show Settings Page Endpoints">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#episodepage-list-episodes-including-scheduled-ones" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        episodePage — list episodes including scheduled ones
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -2247,6 +2366,45 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#recovering-from-a-failed-upload" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Recovering from a Failed Upload
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#replacing-the-audio-of-a-published-episode" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Replacing the Audio of a Published Episode
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Replacing the Audio of a Published Episode">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#checking-which-file-is-live" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Checking which file is live
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -2396,7 +2554,27 @@ episode endpoints.</p>
 <tr>
 <td><code>publishOn</code></td>
 <td>string | null</td>
-<td>Scheduled publish time (UTC ISO 8601). Present only for scheduled episodes</td>
+<td>Publish time (UTC ISO 8601). Absent/null for a draft with no schedule</td>
+</tr>
+<tr>
+<td><code>publishOnUnixTimestamp</code></td>
+<td>integer | null</td>
+<td>The same instant as Unix seconds — the reliable field for checking what a write actually stored</td>
+</tr>
+<tr>
+<td><code>isDraft</code></td>
+<td>boolean</td>
+<td><strong>Do not use for state detection</strong> — it is <code>true</code> for scheduled episodes too (see below)</td>
+</tr>
+<tr>
+<td><code>totalDuration</code></td>
+<td>integer</td>
+<td>Audio length in <strong>milliseconds</strong>; <code>0</code> when no media is attached. The authoritative duration after an upload or audio replacement</td>
+</tr>
+<tr>
+<td><code>episodeAudios</code></td>
+<td>array</td>
+<td>Attached media; <code>episodeAudios[0].duration</code> equals <code>totalDuration</code> and <code>episodeAudios[0].modified</code> changes when the audio is replaced</td>
 </tr>
 <tr>
 <td><code>userId</code></td>
@@ -2416,39 +2594,54 @@ episode endpoints.</p>
 </tbody>
 </table>
 <h3 id="episode-state-matrix">Episode state matrix<a class="headerlink" href="#episode-state-matrix" title="Permanent link">&para;</a></h3>
+<p>Decide the state from <code>isPublished</code> and the publish time only
+(confirmed on a production show, 2026-11-08):</p>
 <table>
 <thead>
 <tr>
 <th><code>isPublished</code></th>
-<th><code>publishOn</code></th>
+<th><code>publishOnUnixTimestamp</code></th>
 <th>State</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td><code>false</code></td>
-<td>present</td>
-<td>Scheduled</td>
+<td><code>true</code></td>
+<td>any</td>
+<td><strong>Published</strong></td>
 </tr>
 <tr>
-<td><code>true</code></td>
-<td>—</td>
-<td>Published</td>
+<td><code>false</code></td>
+<td>in the future</td>
+<td><strong>Scheduled</strong></td>
+</tr>
+<tr>
+<td><code>false</code></td>
+<td>in the past</td>
+<td><strong>Overdue</strong> — the scheduled time passed but the episode is not live; needs a manual look</td>
 </tr>
 <tr>
 <td><code>false</code></td>
 <td>absent</td>
-<td>Draft</td>
+<td><strong>Draft</strong> (no schedule)</td>
 </tr>
 </tbody>
 </table>
 <div class="admonition warning">
-<p class="admonition-title">Draft episodes return 403</p>
-<p>Calling this endpoint on a draft episode (<code>isPublished: false</code>, no
-<code>publishOn</code>) returns <strong>HTTP 403 Forbidden</strong> — even in a live browser
-session. The S4C UI fetches draft data via GraphQL instead. If you need
-to update a draft episode's metadata, keep the original values in memory
-before calling the update endpoint.</p>
+<p class="admonition-title"><code>isDraft</code> is not a state flag</p>
+<p>A scheduled episode returns <code>isPublished: false</code> <strong>and</strong> <code>isDraft: true</code>
+while the S4C UI shows it as <em>Scheduled</em>. <code>isDraft</code> is therefore <code>true</code>
+for both drafts and scheduled episodes — ignore it.</p>
+</div>
+<div class="admonition note">
+<p class="admonition-title">Drafts and HTTP 403</p>
+<p>In May 2026 this endpoint returned <strong>HTTP 403 Forbidden</strong> for a draft on
+our test show (even from a live browser session; the S4C UI loaded draft
+data through GraphQL). This is not universal: in November 2026 the same
+call on an empty draft created through 1-S returned 200 on a production
+show. Handle 403 as "possible for drafts" rather than relying on either
+behaviour, and use the episode list (1-X <code>episodePage</code>) if you only need
+to find drafts and scheduled episodes.</p>
 </div>
 <div class="tabbed-set tabbed-alternate" data-tabs="2:2"><input checked="checked" id="__tabbed_2_1" name="__tabbed_2" type="radio" /><input id="__tabbed_2_2" name="__tabbed_2" type="radio" /><div class="tabbed-labels"><label for="__tabbed_2_1">Python</label><label for="__tabbed_2_2">cURL</label></div>
 <div class="tabbed-content">
@@ -2483,10 +2676,11 @@ type, explicit flag, and scheduled publish time in a single call.</p>
 </span><span id="__span-10-5"><a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a><span class="w">  </span><span class="nt">"episodeType"</span><span class="p">:</span><span class="w"> </span><span class="s2">"full"</span><span class="p">,</span>
 </span><span id="__span-10-6"><a id="__codelineno-10-6" name="__codelineno-10-6" href="#__codelineno-10-6"></a><span class="w">  </span><span class="nt">"isPublished"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span>
 </span><span id="__span-10-7"><a id="__codelineno-10-7" name="__codelineno-10-7" href="#__codelineno-10-7"></a><span class="w">  </span><span class="nt">"podcastEpisodeIsExplicit"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span>
-</span><span id="__span-10-8"><a id="__codelineno-10-8" name="__codelineno-10-8" href="#__codelineno-10-8"></a><span class="w">  </span><span class="nt">"publishOn"</span><span class="p">:</span><span class="w"> </span><span class="mi">1748732400</span><span class="p">,</span>
-</span><span id="__span-10-9"><a id="__codelineno-10-9" name="__codelineno-10-9" href="#__codelineno-10-9"></a><span class="w">  </span><span class="nt">"wizardDraftedToPublishOn"</span><span class="p">:</span><span class="w"> </span><span class="s2">"2026-06-01T21:00:00.000Z"</span>
+</span><span id="__span-10-8"><a id="__codelineno-10-8" name="__codelineno-10-8" href="#__codelineno-10-8"></a><span class="w">  </span><span class="nt">"publishOn"</span><span class="p">:</span><span class="w"> </span><span class="mi">1780261200</span><span class="p">,</span>
+</span><span id="__span-10-9"><a id="__codelineno-10-9" name="__codelineno-10-9" href="#__codelineno-10-9"></a><span class="w">  </span><span class="nt">"wizardDraftedToPublishOn"</span><span class="p">:</span><span class="w"> </span><span class="s2">"2026-05-31T21:00:00.000Z"</span>
 </span><span id="__span-10-10"><a id="__codelineno-10-10" name="__codelineno-10-10" href="#__codelineno-10-10"></a><span class="p">}</span>
 </span></code></pre></div>
+<p>(<code>1780261200</code> = <code>2026-05-31T21:00:00Z</code> = 2026-06-01 06:00 JST.)</p>
 <table>
 <thead>
 <tr>
@@ -2543,10 +2737,16 @@ type, explicit flag, and scheduled publish time in a single call.</p>
 <td><code>wizardDraftedToPublishOn</code></td>
 <td>string</td>
 <td>No</td>
-<td>UTC ISO 8601. Must match <code>publishOn</code> in wall-clock time</td>
+<td>UTC ISO 8601 string for the <strong>same instant</strong> as <code>publishOn</code></td>
 </tr>
 </tbody>
 </table>
+<div class="admonition warning">
+<p class="admonition-title">Send every field, every time</p>
+<p>This is not a partial update. Read the current values from <code>/overview</code>
+first, change only what you mean to change, and send the full set back —
+a field you leave out may be blanked.</p>
+</div>
 <h3 id="response_1">Response<a class="headerlink" href="#response_1" title="Permanent link">&para;</a></h3>
 <p>HTTP 200 on success:</p>
 <div class="language-json highlight"><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="p">{</span>
@@ -2558,9 +2758,10 @@ type, explicit flag, and scheduled publish time in a single call.</p>
 </span></code></pre></div>
 <div class="admonition warning">
 <p class="admonition-title">Scheduling behaviour</p>
-<p>Sending <code>isPublished: false</code> together with a <code>publishOn</code> value causes
-the server to automatically treat it as <code>isPublished: true</code> (scheduled
-for future publication). This is the correct way to schedule an episode.</p>
+<p>Sending <code>isPublished: false</code> together with a future <code>publishOn</code> schedules
+the episode. <code>/overview</code> keeps returning <code>isPublished: false</code> (and
+<code>isDraft: true</code>) until the publish time arrives; the S4C UI shows the
+episode as <em>Scheduled</em>. This is the correct way to schedule an episode.</p>
 </div>
 <div class="admonition warning">
 <p class="admonition-title">Published episodes lock publishOn</p>
@@ -2580,7 +2781,7 @@ string</strong>. Sending an integer returns HTTP 400.</p>
 </span><span id="__span-12-2"><a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a><span class="n">JST</span> <span class="o">=</span> <span class="n">timezone</span><span class="p">(</span><span class="n">timedelta</span><span class="p">(</span><span class="n">hours</span><span class="o">=</span><span class="mi">9</span><span class="p">))</span>
 </span><span id="__span-12-3"><a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a><span class="n">publish_jst</span> <span class="o">=</span> <span class="n">datetime</span><span class="p">(</span><span class="mi">2026</span><span class="p">,</span> <span class="mi">6</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">6</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="n">tzinfo</span><span class="o">=</span><span class="n">JST</span><span class="p">)</span>
 </span><span id="__span-12-4"><a id="__codelineno-12-4" name="__codelineno-12-4" href="#__codelineno-12-4"></a><span class="n">pub_utc</span> <span class="o">=</span> <span class="n">publish_jst</span><span class="o">.</span><span class="n">astimezone</span><span class="p">(</span><span class="n">timezone</span><span class="o">.</span><span class="n">utc</span><span class="p">)</span>
-</span><span id="__span-12-5"><a id="__codelineno-12-5" name="__codelineno-12-5" href="#__codelineno-12-5"></a><span class="n">publish_on_unix</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">pub_utc</span><span class="o">.</span><span class="n">timestamp</span><span class="p">())</span>                    <span class="c1"># → 1748732400</span>
+</span><span id="__span-12-5"><a id="__codelineno-12-5" name="__codelineno-12-5" href="#__codelineno-12-5"></a><span class="n">publish_on_unix</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">pub_utc</span><span class="o">.</span><span class="n">timestamp</span><span class="p">())</span>                    <span class="c1"># → 1780261200</span>
 </span><span id="__span-12-6"><a id="__codelineno-12-6" name="__codelineno-12-6" href="#__codelineno-12-6"></a><span class="n">publish_on_iso</span>  <span class="o">=</span> <span class="n">pub_utc</span><span class="o">.</span><span class="n">strftime</span><span class="p">(</span><span class="s2">"%Y-%m-</span><span class="si">%d</span><span class="s2">T%H:%M:%S.000Z"</span><span class="p">)</span> <span class="c1"># → "2026-05-31T21:00:00.000Z"</span>
 </span></code></pre></div>
 </div>
@@ -2611,7 +2812,7 @@ string</strong>. Sending an integer returns HTTP 400.</p>
 </span><span id="__span-14-3"><a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a><span class="w">  </span>-H<span class="w"> </span><span class="s2">"Content-Type: application/json"</span><span class="w"> </span><span class="se">\</span>
 </span><span id="__span-14-4"><a id="__codelineno-14-4" name="__codelineno-14-4" href="#__codelineno-14-4"></a><span class="w">  </span>-H<span class="w"> </span><span class="s2">"Origin: https://creators.spotify.com"</span><span class="w"> </span><span class="se">\</span>
 </span><span id="__span-14-5"><a id="__codelineno-14-5" name="__codelineno-14-5" href="#__codelineno-14-5"></a><span class="w">  </span>-H<span class="w"> </span><span class="s2">"Referer: https://creators.spotify.com/"</span><span class="w"> </span><span class="se">\</span>
-</span><span id="__span-14-6"><a id="__codelineno-14-6" name="__codelineno-14-6" href="#__codelineno-14-6"></a><span class="w">  </span>-d<span class="w"> </span><span class="s1">'{"userId":YOUR_USER_ID,"title":"New title","description":"&lt;p&gt;Desc&lt;/p&gt;","episodeType":"full","isPublished":false,"podcastEpisodeIsExplicit":false,"publishOn":1748732400,"wizardDraftedToPublishOn":"2026-06-01T21:00:00.000Z"}'</span><span class="w"> </span><span class="se">\</span>
+</span><span id="__span-14-6"><a id="__codelineno-14-6" name="__codelineno-14-6" href="#__codelineno-14-6"></a><span class="w">  </span>-d<span class="w"> </span><span class="s1">'{"userId":YOUR_USER_ID,"title":"New title","description":"&lt;p&gt;Desc&lt;/p&gt;","episodeType":"full","isPublished":false,"podcastEpisodeIsExplicit":false,"publishOn":1780261200,"wizardDraftedToPublishOn":"2026-05-31T21:00:00.000Z"}'</span><span class="w"> </span><span class="se">\</span>
 </span><span id="__span-14-7"><a id="__codelineno-14-7" name="__codelineno-14-7" href="#__codelineno-14-7"></a><span class="w">  </span><span class="s2">"https://api-v5.anchor.fm/v3/episodes/</span><span class="si">${</span><span class="nv">ANCHOR_ID</span><span class="si">}</span><span class="s2">/update?isMumsCompatible=true"</span>
 </span></code></pre></div>
 </div>
@@ -2775,7 +2976,7 @@ established accounts.</p>
 by most other endpoints.</p>
 <h3 id="response_2">Response<a class="headerlink" href="#response_2" title="Permanent link">&para;</a></h3>
 <div class="language-json highlight"><pre><span></span><code><span id="__span-25-1"><a id="__codelineno-25-1" name="__codelineno-25-1" href="#__codelineno-25-1"></a><span class="p">{</span>
-</span><span id="__span-25-2"><a id="__codelineno-25-2" name="__codelineno-25-2" href="#__codelineno-25-2"></a><span class="w">  </span><span class="nt">"userId"</span><span class="p">:</span><span class="w"> </span><span class="err">YOUR_STATION_ID</span><span class="p">,</span>
+</span><span id="__span-25-2"><a id="__codelineno-25-2" name="__codelineno-25-2" href="#__codelineno-25-2"></a><span class="w">  </span><span class="nt">"userId"</span><span class="p">:</span><span class="w"> </span><span class="err">YOUR_USER_ID</span><span class="p">,</span>
 </span><span id="__span-25-3"><a id="__codelineno-25-3" name="__codelineno-25-3" href="#__codelineno-25-3"></a><span class="w">  </span><span class="nt">"stationId"</span><span class="p">:</span><span class="w"> </span><span class="err">YOUR_STATION_ID</span><span class="p">,</span>
 </span><span id="__span-25-4"><a id="__codelineno-25-4" name="__codelineno-25-4" href="#__codelineno-25-4"></a><span class="w">  </span><span class="nt">"webStationId"</span><span class="p">:</span><span class="w"> </span><span class="s2">"112fef78c"</span>
 </span><span id="__span-25-5"><a id="__codelineno-25-5" name="__codelineno-25-5" href="#__codelineno-25-5"></a><span class="p">}</span>
@@ -2908,7 +3109,7 @@ when saving an episode.</p>
 <h3 id="request-body_2">Request body<a class="headerlink" href="#request-body_2" title="Permanent link">&para;</a></h3>
 <div class="language-json highlight"><pre><span></span><code><span id="__span-34-1"><a id="__codelineno-34-1" name="__codelineno-34-1" href="#__codelineno-34-1"></a><span class="p">{</span>
 </span><span id="__span-34-2"><a id="__codelineno-34-2" name="__codelineno-34-2" href="#__codelineno-34-2"></a><span class="w">  </span><span class="nt">"containsSponsoredContent"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span>
-</span><span id="__span-34-3"><a id="__codelineno-34-3" name="__codelineno-34-3" href="#__codelineno-34-3"></a><span class="w">  </span><span class="nt">"publishOn"</span><span class="p">:</span><span class="w"> </span><span class="mi">1748732022</span>
+</span><span id="__span-34-3"><a id="__codelineno-34-3" name="__codelineno-34-3" href="#__codelineno-34-3"></a><span class="w">  </span><span class="nt">"publishOn"</span><span class="p">:</span><span class="w"> </span><span class="mi">1780261200</span>
 </span><span id="__span-34-4"><a id="__codelineno-34-4" name="__codelineno-34-4" href="#__codelineno-34-4"></a><span class="p">}</span>
 </span></code></pre></div>
 <table>
@@ -3069,6 +3270,20 @@ and explicit flag. Called when the podcast settings page is saved.</p>
 </tbody>
 </table>
 <p><strong>HTTP 200</strong> returns the updated metadata object.</p>
+<div class="admonition warning">
+<p class="admonition-title">Resend the whole object</p>
+<p>Treat this as a full replace (confirmed in use 2026-08-30): <code>GET</code> the
+current metadata (1-H), change the fields you want, and <code>POST</code> everything
+back. Sending only the changed field risks clearing the others.</p>
+</div>
+<div class="admonition note">
+<p class="admonition-title"><code>podcastDescription</code> is plain text</p>
+<p>The show description is stored and returned as plain text — an existing
+description containing the literal characters <code>M&amp;amp;A</code> came back
+unchanged, i.e. entities are not decoded and HTML is not interpreted.
+Do not put <code>&lt;a&gt;</code> tags or other markup in it. (The <em>episode</em>
+<code>description</code> in 1-C is HTML; the two fields behave differently.)</p>
+</div>
 <hr />
 <h2 id="1-u-update-vanity-slug">1-U. Update Vanity Slug<a class="headerlink" href="#1-u-update-vanity-slug" title="Permanent link">&para;</a></h2>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-41-1"><a id="__codelineno-41-1" name="__codelineno-41-1" href="#__codelineno-41-1"></a>POST /v3/settings?isMumsCompatible=true
@@ -3143,30 +3358,86 @@ Body: <code>{}</code> or empty.</p>
 </span><span id="__span-53-2"><a id="__codelineno-53-2" name="__codelineno-53-2" href="#__codelineno-53-2"></a>GET /v3/station/{STATION_ID}/episodes/featured?isMumsCompatible=true
 </span><span id="__span-53-3"><a id="__codelineno-53-3" name="__codelineno-53-3" href="#__codelineno-53-3"></a>GET /v3/stations/{STATION_ID}/hostRecommendations?isMumsCompatible=true
 </span></code></pre></div>
-<p>These return "Start Here" featured episode and host recommendation settings.</p>
+<p>The last two return "Start Here" featured episode and host recommendation
+settings.</p>
+<h3 id="episodepage-list-episodes-including-scheduled-ones"><code>episodePage</code> — list episodes including scheduled ones<a class="headerlink" href="#episodepage-list-episodes-including-scheduled-ones" title="Permanent link">&para;</a></h3>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-54-1"><a id="__codelineno-54-1" name="__codelineno-54-1" href="#__codelineno-54-1"></a>GET /v3/stations/{STATION_ID}/episodePage?orderBy=publishOn&amp;limit=50&amp;isMumsCompatible=true
+</span></code></pre></div>
+<p>This is the list behind the S4C episode table. Unlike
+<code>spotifyconnector</code>'s <code>episodes()</code> — which returns <strong>published</strong> episodes
+only — it also returns <strong>scheduled</strong> episodes (confirmed 2026-10-31) and
+leftover drafts (an empty draft shows up with <code>title: null</code>).</p>
+<table>
+<thead>
+<tr>
+<th>Response field</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>items[]</code></td>
+<td>Episodes. Each item includes <code>episodeId</code> (the Anchor ID), <code>title</code>, <code>description</code>, <code>isPublished</code>, <code>publishOnUnixTimestamp</code>, <code>duration</code> (ms)</td>
+</tr>
+<tr>
+<td><code>next</code></td>
+<td>Path of the next page (already containing its own query string), or empty on the last page</td>
+</tr>
+</tbody>
+</table>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-55-1"><a id="__codelineno-55-1" name="__codelineno-55-1" href="#__codelineno-55-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">list_station_episodes</span><span class="p">(</span><span class="n">station_id</span><span class="p">,</span> <span class="n">headers_get</span><span class="p">,</span> <span class="n">limit</span><span class="o">=</span><span class="mi">50</span><span class="p">):</span>
+</span><span id="__span-55-2"><a id="__codelineno-55-2" name="__codelineno-55-2" href="#__codelineno-55-2"></a>    <span class="n">items</span><span class="p">,</span> <span class="n">path</span> <span class="o">=</span> <span class="p">[],</span> <span class="sa">f</span><span class="s2">"/v3/stations/</span><span class="si">{</span><span class="n">station_id</span><span class="si">}</span><span class="s2">/episodePage?orderBy=publishOn&amp;limit=</span><span class="si">{</span><span class="n">limit</span><span class="si">}</span><span class="s2">"</span>
+</span><span id="__span-55-3"><a id="__codelineno-55-3" name="__codelineno-55-3" href="#__codelineno-55-3"></a>    <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">50</span><span class="p">):</span>                      <span class="c1"># hard stop</span>
+</span><span id="__span-55-4"><a id="__codelineno-55-4" name="__codelineno-55-4" href="#__codelineno-55-4"></a>        <span class="n">sep</span> <span class="o">=</span> <span class="s2">"&amp;"</span> <span class="k">if</span> <span class="s2">"?"</span> <span class="ow">in</span> <span class="n">path</span> <span class="k">else</span> <span class="s2">"?"</span>
+</span><span id="__span-55-5"><a id="__codelineno-55-5" name="__codelineno-55-5" href="#__codelineno-55-5"></a>        <span class="n">r</span> <span class="o">=</span> <span class="n">requests</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="sa">f</span><span class="s2">"https://api-v5.anchor.fm</span><span class="si">{</span><span class="n">path</span><span class="si">}{</span><span class="n">sep</span><span class="si">}</span><span class="s2">isMumsCompatible=true"</span><span class="p">,</span>
+</span><span id="__span-55-6"><a id="__codelineno-55-6" name="__codelineno-55-6" href="#__codelineno-55-6"></a>                         <span class="n">headers</span><span class="o">=</span><span class="n">headers_get</span><span class="p">,</span> <span class="n">timeout</span><span class="o">=</span><span class="mi">30</span><span class="p">)</span>
+</span><span id="__span-55-7"><a id="__codelineno-55-7" name="__codelineno-55-7" href="#__codelineno-55-7"></a>        <span class="n">r</span><span class="o">.</span><span class="n">raise_for_status</span><span class="p">()</span>
+</span><span id="__span-55-8"><a id="__codelineno-55-8" name="__codelineno-55-8" href="#__codelineno-55-8"></a>        <span class="n">data</span> <span class="o">=</span> <span class="n">r</span><span class="o">.</span><span class="n">json</span><span class="p">()</span>
+</span><span id="__span-55-9"><a id="__codelineno-55-9" name="__codelineno-55-9" href="#__codelineno-55-9"></a>        <span class="n">items</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="n">data</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"items"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">[])</span>
+</span><span id="__span-55-10"><a id="__codelineno-55-10" name="__codelineno-55-10" href="#__codelineno-55-10"></a>        <span class="n">nxt</span> <span class="o">=</span> <span class="n">data</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"next"</span><span class="p">)</span>
+</span><span id="__span-55-11"><a id="__codelineno-55-11" name="__codelineno-55-11" href="#__codelineno-55-11"></a>        <span class="k">if</span> <span class="ow">not</span> <span class="n">nxt</span> <span class="ow">or</span> <span class="n">nxt</span> <span class="o">==</span> <span class="n">path</span><span class="p">:</span>
+</span><span id="__span-55-12"><a id="__codelineno-55-12" name="__codelineno-55-12" href="#__codelineno-55-12"></a>            <span class="k">break</span>
+</span><span id="__span-55-13"><a id="__codelineno-55-13" name="__codelineno-55-13" href="#__codelineno-55-13"></a>        <span class="n">path</span> <span class="o">=</span> <span class="n">nxt</span>
+</span><span id="__span-55-14"><a id="__codelineno-55-14" name="__codelineno-55-14" href="#__codelineno-55-14"></a>    <span class="k">return</span> <span class="n">items</span>
+</span></code></pre></div>
 <hr />
 <h2 id="1-y-distribution-page-endpoints">1-Y. Distribution Page Endpoints<a class="headerlink" href="#1-y-distribution-page-endpoints" title="Permanent link">&para;</a></h2>
 <p>Called from the distribution page (<code>/pod/show/{SHOW_ID}/podcast/distribution</code>):</p>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-54-1"><a id="__codelineno-54-1" name="__codelineno-54-1" href="#__codelineno-54-1"></a>GET /v3/onboarding/redirectStatus/{STATION_ID}/?isMumsCompatible=true
-</span><span id="__span-54-2"><a id="__codelineno-54-2" name="__codelineno-54-2" href="#__codelineno-54-2"></a>GET /v3/onboarding/steps/{STATION_ID}/?userId={USER_ID}&amp;isMumsCompatible=true
-</span><span id="__span-54-3"><a id="__codelineno-54-3" name="__codelineno-54-3" href="#__codelineno-54-3"></a>GET /v3/stations/status?isMumsCompatible=true
+<div class="language-text highlight"><pre><span></span><code><span id="__span-56-1"><a id="__codelineno-56-1" name="__codelineno-56-1" href="#__codelineno-56-1"></a>GET /v3/onboarding/redirectStatus/{STATION_ID}/?isMumsCompatible=true
+</span><span id="__span-56-2"><a id="__codelineno-56-2" name="__codelineno-56-2" href="#__codelineno-56-2"></a>GET /v3/onboarding/steps/{STATION_ID}/?userId={USER_ID}&amp;isMumsCompatible=true
+</span><span id="__span-56-3"><a id="__codelineno-56-3" name="__codelineno-56-3" href="#__codelineno-56-3"></a>GET /v3/stations/status?isMumsCompatible=true
 </span></code></pre></div>
+<div class="admonition note">
+<p class="admonition-title">Path ID of the onboarding endpoints</p>
+<p>These are the same two onboarding endpoints as <a href="#1-k-onboarding-status">1-K</a>. The captures recorded the path
+segment as the user ID in 1-K and as the station ID here; which one the
+server actually expects (or whether it accepts both) has <strong>not been
+determined</strong>. The two IDs are different values — see 1-L.</p>
+</div>
 <p><code>/v3/stations/status</code> returns a list of all shows associated with the
-currently authenticated user.</p>
+currently authenticated user in the browser session.</p>
+<div class="admonition warning">
+<p class="admonition-title">Warning</p>
+<p>With the Bearer token obtained through <code>spotifyconnector</code> this endpoint
+returned <strong>HTTP 403</strong> (June 2026). To list your shows from a script, use
+the GraphQL operation
+<a href="../graphql/#getshowsforuser-list-all-shows-for-the-authenticated-user"><code>getShowsForUser</code></a>
+instead.</p>
+</div>
 <hr />
 <h2 id="1-z-delete-episode">1-Z. Delete Episode<a class="headerlink" href="#1-z-delete-episode" title="Permanent link">&para;</a></h2>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-55-1"><a id="__codelineno-55-1" name="__codelineno-55-1" href="#__codelineno-55-1"></a>POST /v3/episodes/{ANCHOR_ID}/delete?isMumsCompatible=true
+<div class="language-text highlight"><pre><span></span><code><span id="__span-57-1"><a id="__codelineno-57-1" name="__codelineno-57-1" href="#__codelineno-57-1"></a>POST /v3/episodes/{ANCHOR_ID}/delete?isMumsCompatible=true
 </span></code></pre></div>
 <p>Permanently deletes an episode. Works on drafts, scheduled (not yet
 published) episodes, and published episodes alike.</p>
 <h3 id="request-body_6">Request body<a class="headerlink" href="#request-body_6" title="Permanent link">&para;</a></h3>
-<div class="language-json highlight"><pre><span></span><code><span id="__span-56-1"><a id="__codelineno-56-1" name="__codelineno-56-1" href="#__codelineno-56-1"></a><span class="p">{}</span>
+<div class="language-json highlight"><pre><span></span><code><span id="__span-58-1"><a id="__codelineno-58-1" name="__codelineno-58-1" href="#__codelineno-58-1"></a><span class="p">{}</span>
 </span></code></pre></div>
 <p>An empty JSON body is sufficient. The episode is identified entirely by the
 <code>{ANCHOR_ID}</code> path segment (the numeric Anchor ID, not the Spotify episode
 URI — resolve it first via 1-A if you only have the Spotify ID).</p>
 <h3 id="response_4">Response<a class="headerlink" href="#response_4" title="Permanent link">&para;</a></h3>
-<div class="language-json highlight"><pre><span></span><code><span id="__span-57-1"><a id="__codelineno-57-1" name="__codelineno-57-1" href="#__codelineno-57-1"></a><span class="p">{}</span>
+<div class="language-json highlight"><pre><span></span><code><span id="__span-59-1"><a id="__codelineno-59-1" name="__codelineno-59-1" href="#__codelineno-59-1"></a><span class="p">{}</span>
 </span></code></pre></div>
 <p>Returns <code>200</code> on success.</p>
 <div class="admonition warning">
@@ -3175,13 +3446,15 @@ URI — resolve it first via 1-A if you only have the Spotify ID).</p>
 immediately. Confirm the <code>{ANCHOR_ID}</code> resolves to the intended episode
 (e.g. via <code>/overview</code>, 1-B) before calling.</p>
 </div>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-58-1"><a id="__codelineno-58-1" name="__codelineno-58-1" href="#__codelineno-58-1"></a>curl<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span><span class="se">\</span>
-</span><span id="__span-58-2"><a id="__codelineno-58-2" name="__codelineno-58-2" href="#__codelineno-58-2"></a><span class="w">  </span><span class="s2">"https://api-v5.anchor.fm/v3/episodes/{ANCHOR_ID}/delete?isMumsCompatible=true"</span><span class="w"> </span><span class="se">\</span>
-</span><span id="__span-58-3"><a id="__codelineno-58-3" name="__codelineno-58-3" href="#__codelineno-58-3"></a><span class="w">  </span>-H<span class="w"> </span><span class="s2">"Authorization: Bearer </span><span class="si">${</span><span class="nv">BEARER</span><span class="si">}</span><span class="s2">"</span><span class="w"> </span><span class="se">\</span>
-</span><span id="__span-58-4"><a id="__codelineno-58-4" name="__codelineno-58-4" href="#__codelineno-58-4"></a><span class="w">  </span>-H<span class="w"> </span><span class="s2">"Content-Type: application/json"</span><span class="w"> </span><span class="se">\</span>
-</span><span id="__span-58-5"><a id="__codelineno-58-5" name="__codelineno-58-5" href="#__codelineno-58-5"></a><span class="w">  </span>-H<span class="w"> </span><span class="s2">"anchor-client-type: web"</span><span class="w"> </span><span class="se">\</span>
-</span><span id="__span-58-6"><a id="__codelineno-58-6" name="__codelineno-58-6" href="#__codelineno-58-6"></a><span class="w">  </span>-H<span class="w"> </span><span class="s2">"anchor-api-version: 3.8.3"</span><span class="w"> </span><span class="se">\</span>
-</span><span id="__span-58-7"><a id="__codelineno-58-7" name="__codelineno-58-7" href="#__codelineno-58-7"></a><span class="w">  </span>-d<span class="w"> </span><span class="s1">'{}'</span>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-60-1"><a id="__codelineno-60-1" name="__codelineno-60-1" href="#__codelineno-60-1"></a>curl<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span><span class="se">\</span>
+</span><span id="__span-60-2"><a id="__codelineno-60-2" name="__codelineno-60-2" href="#__codelineno-60-2"></a><span class="w">  </span><span class="s2">"https://api-v5.anchor.fm/v3/episodes/{ANCHOR_ID}/delete?isMumsCompatible=true"</span><span class="w"> </span><span class="se">\</span>
+</span><span id="__span-60-3"><a id="__codelineno-60-3" name="__codelineno-60-3" href="#__codelineno-60-3"></a><span class="w">  </span>-H<span class="w"> </span><span class="s2">"Authorization: Bearer </span><span class="si">${</span><span class="nv">BEARER</span><span class="si">}</span><span class="s2">"</span><span class="w"> </span><span class="se">\</span>
+</span><span id="__span-60-4"><a id="__codelineno-60-4" name="__codelineno-60-4" href="#__codelineno-60-4"></a><span class="w">  </span>-H<span class="w"> </span><span class="s2">"Content-Type: application/json"</span><span class="w"> </span><span class="se">\</span>
+</span><span id="__span-60-5"><a id="__codelineno-60-5" name="__codelineno-60-5" href="#__codelineno-60-5"></a><span class="w">  </span>-H<span class="w"> </span><span class="s2">"Origin: https://creators.spotify.com"</span><span class="w"> </span><span class="se">\</span>
+</span><span id="__span-60-6"><a id="__codelineno-60-6" name="__codelineno-60-6" href="#__codelineno-60-6"></a><span class="w">  </span>-H<span class="w"> </span><span class="s2">"Referer: https://creators.spotify.com/"</span><span class="w"> </span><span class="se">\</span>
+</span><span id="__span-60-7"><a id="__codelineno-60-7" name="__codelineno-60-7" href="#__codelineno-60-7"></a><span class="w">  </span>-H<span class="w"> </span><span class="s2">"anchor-client-type: web"</span><span class="w"> </span><span class="se">\</span>
+</span><span id="__span-60-8"><a id="__codelineno-60-8" name="__codelineno-60-8" href="#__codelineno-60-8"></a><span class="w">  </span>-H<span class="w"> </span><span class="s2">"anchor-api-version: 3.8.3"</span><span class="w"> </span><span class="se">\</span>
+</span><span id="__span-60-9"><a id="__codelineno-60-9" name="__codelineno-60-9" href="#__codelineno-60-9"></a><span class="w">  </span>-d<span class="w"> </span><span class="s1">'{}'</span>
 </span></code></pre></div>
 <hr />
 <h2 id="known-quirks">Known Quirks<a class="headerlink" href="#known-quirks" title="Permanent link">&para;</a></h2>
@@ -3215,9 +3488,12 @@ in the update body will silently corrupt the value. The server parses only the
 leading digits as an integer — <code>"2026"</code> becomes <code>2026</code> seconds from epoch,
 producing <code>"1970-01-01T00:33:46.000Z"</code>.</p>
 <p>Always pass <code>publishOn</code> as a Unix timestamp integer:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-59-1"><a id="__codelineno-59-1" name="__codelineno-59-1" href="#__codelineno-59-1"></a><span class="n">publishOn</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">datetime</span><span class="p">(</span><span class="mi">2026</span><span class="p">,</span> <span class="mi">6</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">21</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="n">tzinfo</span><span class="o">=</span><span class="n">timezone</span><span class="o">.</span><span class="n">utc</span><span class="p">)</span><span class="o">.</span><span class="n">timestamp</span><span class="p">())</span>
-</span><span id="__span-59-2"><a id="__codelineno-59-2" name="__codelineno-59-2" href="#__codelineno-59-2"></a><span class="c1"># → 1748732400</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-61-1"><a id="__codelineno-61-1" name="__codelineno-61-1" href="#__codelineno-61-1"></a><span class="n">publishOn</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">datetime</span><span class="p">(</span><span class="mi">2026</span><span class="p">,</span> <span class="mi">5</span><span class="p">,</span> <span class="mi">31</span><span class="p">,</span> <span class="mi">21</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="n">tzinfo</span><span class="o">=</span><span class="n">timezone</span><span class="o">.</span><span class="n">utc</span><span class="p">)</span><span class="o">.</span><span class="n">timestamp</span><span class="p">())</span>
+</span><span id="__span-61-2"><a id="__codelineno-61-2" name="__codelineno-61-2" href="#__codelineno-61-2"></a><span class="c1"># → 1780261200</span>
 </span></code></pre></div>
+<p>After any write, read <code>/overview</code> back and check <code>publishOnUnixTimestamp</code> —
+the server coerces a wrong type without raising an error, so a 200 response
+alone proves nothing.</p>
 <p><code>wizardDraftedToPublishOn</code> behaves oppositely — it requires an ISO 8601 string
 and returns HTTP 400 if given an integer. See section 1-C for the full example.</p>
 <hr />
@@ -3246,7 +3522,7 @@ end-to-end Python example using endpoints <strong>6-A through 6-D</strong>.</p>
 </tbody>
 </table>
 <h3 id="6-a-get-a-signed-upload-url">6-A. Get a Signed Upload URL<a class="headerlink" href="#6-a-get-a-signed-upload-url" title="Permanent link">&para;</a></h3>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-60-1"><a id="__codelineno-60-1" name="__codelineno-60-1" href="#__codelineno-60-1"></a>GET /v3/episodes/{ANCHOR_ID}/upload/signedUrl?filename={FILENAME}&amp;type={MIME_TYPE}&amp;isMumsCompatible=true
+<div class="language-text highlight"><pre><span></span><code><span id="__span-62-1"><a id="__codelineno-62-1" name="__codelineno-62-1" href="#__codelineno-62-1"></a>GET /v3/episodes/{ANCHOR_ID}/upload/signedUrl?filename={FILENAME}&amp;type={MIME_TYPE}&amp;isMumsCompatible=true
 </span></code></pre></div>
 <table>
 <thead>
@@ -3269,59 +3545,86 @@ end-to-end Python example using endpoints <strong>6-A through 6-D</strong>.</p>
 </tr>
 </tbody>
 </table>
+<div class="admonition warning">
+<p class="admonition-title">Sanitise the file name</p>
+<p>A <code>filename</code> containing reserved characters (<code>#</code>, spaces, non-ASCII
+text…) is rejected with <strong>HTTP 400</strong> ("must be url encoded"; seen
+2026-11-02). The simplest fix is to send an ASCII-only name — replace
+everything outside <code>A–Z a–z 0–9 . _ -</code> with <code>_</code>. The name is only a
+label; it does not have to match the local file. If this step fails
+after 1-S, the draft created by 1-S is left behind, still empty (see
+<a href="#recovering-from-a-failed-upload">Recovering from a failed upload</a>).</p>
+</div>
 <p><strong>Response — two variants depending on storage backend:</strong></p>
 <p>Audio files are routed to <strong>AWS S3</strong> and return:
-<div class="language-json highlight"><pre><span></span><code><span id="__span-61-1"><a id="__codelineno-61-1" name="__codelineno-61-1" href="#__codelineno-61-1"></a><span class="p">{</span>
-</span><span id="__span-61-2"><a id="__codelineno-61-2" name="__codelineno-61-2" href="#__codelineno-61-2"></a><span class="w">  </span><span class="nt">"requestUuid"</span><span class="p">:</span><span class="w"> </span><span class="s2">"b8c96d9c-1d37-45a5-7ba3-2dcfb17e1fdc"</span><span class="p">,</span>
-</span><span id="__span-61-3"><a id="__codelineno-61-3" name="__codelineno-61-3" href="#__codelineno-61-3"></a><span class="w">  </span><span class="nt">"fileKey"</span><span class="p">:</span><span class="w"> </span><span class="s2">"b8c96d9c-1d37-45a5-7ba3-2dcfb17e1fdc/episode.mp3"</span><span class="p">,</span>
-</span><span id="__span-61-4"><a id="__codelineno-61-4" name="__codelineno-61-4" href="#__codelineno-61-4"></a><span class="w">  </span><span class="nt">"signedUrl"</span><span class="p">:</span><span class="w"> </span><span class="s2">"https://audio-uploaded-default-production.s3.us-west-1.amazonaws.com/..."</span>
-</span><span id="__span-61-5"><a id="__codelineno-61-5" name="__codelineno-61-5" href="#__codelineno-61-5"></a><span class="p">}</span>
+<div class="language-json highlight"><pre><span></span><code><span id="__span-63-1"><a id="__codelineno-63-1" name="__codelineno-63-1" href="#__codelineno-63-1"></a><span class="p">{</span>
+</span><span id="__span-63-2"><a id="__codelineno-63-2" name="__codelineno-63-2" href="#__codelineno-63-2"></a><span class="w">  </span><span class="nt">"requestUuid"</span><span class="p">:</span><span class="w"> </span><span class="s2">"b8c96d9c-1d37-45a5-7ba3-2dcfb17e1fdc"</span><span class="p">,</span>
+</span><span id="__span-63-3"><a id="__codelineno-63-3" name="__codelineno-63-3" href="#__codelineno-63-3"></a><span class="w">  </span><span class="nt">"fileKey"</span><span class="p">:</span><span class="w"> </span><span class="s2">"b8c96d9c-1d37-45a5-7ba3-2dcfb17e1fdc/episode.mp3"</span><span class="p">,</span>
+</span><span id="__span-63-4"><a id="__codelineno-63-4" name="__codelineno-63-4" href="#__codelineno-63-4"></a><span class="w">  </span><span class="nt">"signedUrl"</span><span class="p">:</span><span class="w"> </span><span class="s2">"https://audio-uploaded-default-production.s3.us-west-1.amazonaws.com/..."</span>
+</span><span id="__span-63-5"><a id="__codelineno-63-5" name="__codelineno-63-5" href="#__codelineno-63-5"></a><span class="p">}</span>
 </span></code></pre></div></p>
 <p>Video files are routed to <strong>Google Cloud Storage</strong> and return:
-<div class="language-json highlight"><pre><span></span><code><span id="__span-62-1"><a id="__codelineno-62-1" name="__codelineno-62-1" href="#__codelineno-62-1"></a><span class="p">{</span>
-</span><span id="__span-62-2"><a id="__codelineno-62-2" name="__codelineno-62-2" href="#__codelineno-62-2"></a><span class="w">  </span><span class="nt">"uploadId"</span><span class="p">:</span><span class="w"> </span><span class="s2">"9e1fdfce-4485-6bde-e582-3b7c84978d55"</span><span class="p">,</span>
-</span><span id="__span-62-3"><a id="__codelineno-62-3" name="__codelineno-62-3" href="#__codelineno-62-3"></a><span class="w">  </span><span class="nt">"url"</span><span class="p">:</span><span class="w"> </span><span class="s2">"https://storage.googleapis.com/anchor_exclusive_media_upload_production/..."</span><span class="p">,</span>
-</span><span id="__span-62-4"><a id="__codelineno-62-4" name="__codelineno-62-4" href="#__codelineno-62-4"></a><span class="w">  </span><span class="nt">"headers"</span><span class="p">:</span><span class="w"> </span><span class="p">{}</span>
-</span><span id="__span-62-5"><a id="__codelineno-62-5" name="__codelineno-62-5" href="#__codelineno-62-5"></a><span class="p">}</span>
+<div class="language-json highlight"><pre><span></span><code><span id="__span-64-1"><a id="__codelineno-64-1" name="__codelineno-64-1" href="#__codelineno-64-1"></a><span class="p">{</span>
+</span><span id="__span-64-2"><a id="__codelineno-64-2" name="__codelineno-64-2" href="#__codelineno-64-2"></a><span class="w">  </span><span class="nt">"uploadId"</span><span class="p">:</span><span class="w"> </span><span class="s2">"9e1fdfce-4485-6bde-e582-3b7c84978d55"</span><span class="p">,</span>
+</span><span id="__span-64-3"><a id="__codelineno-64-3" name="__codelineno-64-3" href="#__codelineno-64-3"></a><span class="w">  </span><span class="nt">"url"</span><span class="p">:</span><span class="w"> </span><span class="s2">"https://storage.googleapis.com/anchor_exclusive_media_upload_production/..."</span><span class="p">,</span>
+</span><span id="__span-64-4"><a id="__codelineno-64-4" name="__codelineno-64-4" href="#__codelineno-64-4"></a><span class="w">  </span><span class="nt">"headers"</span><span class="p">:</span><span class="w"> </span><span class="p">{}</span>
+</span><span id="__span-64-5"><a id="__codelineno-64-5" name="__codelineno-64-5" href="#__codelineno-64-5"></a><span class="p">}</span>
 </span></code></pre></div></p>
 <p>Use <code>signedUrl</code> / <code>requestUuid</code> for audio; <code>url</code> / <code>uploadId</code> for video.</p>
 <h3 id="6-b-put-the-file-to-storage">6-B. PUT the File to Storage<a class="headerlink" href="#6-b-put-the-file-to-storage" title="Permanent link">&para;</a></h3>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-63-1"><a id="__codelineno-63-1" name="__codelineno-63-1" href="#__codelineno-63-1"></a>PUT {signedUrl}           # audio (S3)
-</span><span id="__span-63-2"><a id="__codelineno-63-2" name="__codelineno-63-2" href="#__codelineno-63-2"></a>PUT {url}                 # video (GCS)
-</span><span id="__span-63-3"><a id="__codelineno-63-3" name="__codelineno-63-3" href="#__codelineno-63-3"></a>Content-Type: {MIME_TYPE}
+<div class="language-text highlight"><pre><span></span><code><span id="__span-65-1"><a id="__codelineno-65-1" name="__codelineno-65-1" href="#__codelineno-65-1"></a>PUT {signedUrl}           # audio (S3)
+</span><span id="__span-65-2"><a id="__codelineno-65-2" name="__codelineno-65-2" href="#__codelineno-65-2"></a>PUT {url}                 # video (GCS)
+</span><span id="__span-65-3"><a id="__codelineno-65-3" name="__codelineno-65-3" href="#__codelineno-65-3"></a>Content-Type: {MIME_TYPE}
 </span></code></pre></div>
-<p>Save the <code>ETag</code> response header — you need it in the next step.</p>
+<p>Save the <code>ETag</code> response header — strip the surrounding double quotes
+before using it in the next step.</p>
+<p>Practical notes (from production use, November 2026):</p>
+<ul>
+<li><strong>Send <code>Content-Length</code>.</strong> The S3 signed URL does not accept chunked
+  transfer encoding. Passing <code>bytes</code> to <code>requests.put(data=…)</code> sets it; a
+  generator or an unsized file wrapper does not.</li>
+<li><strong>Use a split timeout.</strong> With <code>requests</code>, a single <code>timeout=600</code> also
+  applies to each socket write, so a stalled connection is only noticed
+  after ten minutes. <code>timeout=(90, 300)</code> (connect/write, read) fails fast.</li>
+<li><strong>On failure, request a new signed URL (6-A) and PUT again</strong> — up to a
+  few attempts. Do not create another episode.</li>
+<li>For a single-part PUT the returned <code>ETag</code> is the <strong>MD5 of the file</strong>, so
+  it doubles as an integrity check against your local copy.</li>
+</ul>
 <h3 id="6-c-notify-upload-completion">6-C. Notify Upload Completion<a class="headerlink" href="#6-c-notify-upload-completion" title="Permanent link">&para;</a></h3>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-64-1"><a id="__codelineno-64-1" name="__codelineno-64-1" href="#__codelineno-64-1"></a>POST /v3/upload/{requestUuid}/process_upload?isMumsCompatible=true   # audio
-</span><span id="__span-64-2"><a id="__codelineno-64-2" name="__codelineno-64-2" href="#__codelineno-64-2"></a>POST /v3/upload/{uploadId}/process_upload?isMumsCompatible=true      # video
+<div class="language-text highlight"><pre><span></span><code><span id="__span-66-1"><a id="__codelineno-66-1" name="__codelineno-66-1" href="#__codelineno-66-1"></a>POST /v3/upload/{requestUuid}/process_upload?isMumsCompatible=true   # audio
+</span><span id="__span-66-2"><a id="__codelineno-66-2" name="__codelineno-66-2" href="#__codelineno-66-2"></a>POST /v3/upload/{uploadId}/process_upload?isMumsCompatible=true      # video
 </span></code></pre></div>
-<p><strong>Request body (audio):</strong>
-<div class="language-json highlight"><pre><span></span><code><span id="__span-65-1"><a id="__codelineno-65-1" name="__codelineno-65-1" href="#__codelineno-65-1"></a><span class="p">{</span>
-</span><span id="__span-65-2"><a id="__codelineno-65-2" name="__codelineno-65-2" href="#__codelineno-65-2"></a><span class="w">  </span><span class="nt">"userId"</span><span class="p">:</span><span class="w"> </span><span class="err">YOUR_USER_ID</span><span class="p">,</span>
-</span><span id="__span-65-3"><a id="__codelineno-65-3" name="__codelineno-65-3" href="#__codelineno-65-3"></a><span class="w">  </span><span class="nt">"uploadType"</span><span class="p">:</span><span class="w"> </span><span class="s2">"default"</span><span class="p">,</span>
-</span><span id="__span-65-4"><a id="__codelineno-65-4" name="__codelineno-65-4" href="#__codelineno-65-4"></a><span class="w">  </span><span class="nt">"origin"</span><span class="p">:</span><span class="w"> </span><span class="s2">"episode-media:upload"</span><span class="p">,</span>
-</span><span id="__span-65-5"><a id="__codelineno-65-5" name="__codelineno-65-5" href="#__codelineno-65-5"></a><span class="w">  </span><span class="nt">"caption"</span><span class="p">:</span><span class="w"> </span><span class="s2">"episode.mp3"</span><span class="p">,</span>
-</span><span id="__span-65-6"><a id="__codelineno-65-6" name="__codelineno-65-6" href="#__codelineno-65-6"></a><span class="w">  </span><span class="nt">"isExtractedFromVideo"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span>
-</span><span id="__span-65-7"><a id="__codelineno-65-7" name="__codelineno-65-7" href="#__codelineno-65-7"></a><span class="w">  </span><span class="nt">"isMultipartUpload"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
-</span><span id="__span-65-8"><a id="__codelineno-65-8" name="__codelineno-65-8" href="#__codelineno-65-8"></a><span class="w">  </span><span class="nt">"parts"</span><span class="p">:</span><span class="w"> </span><span class="p">[{</span><span class="w"> </span><span class="nt">"partNumber"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="nt">"etag"</span><span class="p">:</span><span class="w"> </span><span class="s2">"9e3290d363f9552ada7cb4fa412a9fc7"</span><span class="w"> </span><span class="p">}],</span>
-</span><span id="__span-65-9"><a id="__codelineno-65-9" name="__codelineno-65-9" href="#__codelineno-65-9"></a><span class="w">  </span><span class="nt">"uploadId"</span><span class="p">:</span><span class="w"> </span><span class="s2">"b8c96d9c-1d37-45a5-7ba3-2dcfb17e1fdc"</span><span class="p">,</span>
-</span><span id="__span-65-10"><a id="__codelineno-65-10" name="__codelineno-65-10" href="#__codelineno-65-10"></a><span class="w">  </span><span class="nt">"episodeId"</span><span class="p">:</span><span class="w"> </span><span class="mi">120525547</span><span class="p">,</span>
-</span><span id="__span-65-11"><a id="__codelineno-65-11" name="__codelineno-65-11" href="#__codelineno-65-11"></a><span class="w">  </span><span class="nt">"stationId"</span><span class="p">:</span><span class="w"> </span><span class="err">YOUR_STATION_ID</span>
-</span><span id="__span-65-12"><a id="__codelineno-65-12" name="__codelineno-65-12" href="#__codelineno-65-12"></a><span class="p">}</span>
+<p><strong>Request body (audio, S3)</strong> — the form in production use since June 2026
+(single-part, identified by <code>fileKey</code>):
+<div class="language-json highlight"><pre><span></span><code><span id="__span-67-1"><a id="__codelineno-67-1" name="__codelineno-67-1" href="#__codelineno-67-1"></a><span class="p">{</span>
+</span><span id="__span-67-2"><a id="__codelineno-67-2" name="__codelineno-67-2" href="#__codelineno-67-2"></a><span class="w">  </span><span class="nt">"userId"</span><span class="p">:</span><span class="w"> </span><span class="err">YOUR_USER_ID</span><span class="p">,</span>
+</span><span id="__span-67-3"><a id="__codelineno-67-3" name="__codelineno-67-3" href="#__codelineno-67-3"></a><span class="w">  </span><span class="nt">"uploadType"</span><span class="p">:</span><span class="w"> </span><span class="s2">"default"</span><span class="p">,</span>
+</span><span id="__span-67-4"><a id="__codelineno-67-4" name="__codelineno-67-4" href="#__codelineno-67-4"></a><span class="w">  </span><span class="nt">"origin"</span><span class="p">:</span><span class="w"> </span><span class="s2">"episode-media:upload"</span><span class="p">,</span>
+</span><span id="__span-67-5"><a id="__codelineno-67-5" name="__codelineno-67-5" href="#__codelineno-67-5"></a><span class="w">  </span><span class="nt">"caption"</span><span class="p">:</span><span class="w"> </span><span class="s2">"episode.mp3"</span><span class="p">,</span>
+</span><span id="__span-67-6"><a id="__codelineno-67-6" name="__codelineno-67-6" href="#__codelineno-67-6"></a><span class="w">  </span><span class="nt">"isExtractedFromVideo"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span>
+</span><span id="__span-67-7"><a id="__codelineno-67-7" name="__codelineno-67-7" href="#__codelineno-67-7"></a><span class="w">  </span><span class="nt">"isMultipartUpload"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span>
+</span><span id="__span-67-8"><a id="__codelineno-67-8" name="__codelineno-67-8" href="#__codelineno-67-8"></a><span class="w">  </span><span class="nt">"fileKey"</span><span class="p">:</span><span class="w"> </span><span class="s2">"b8c96d9c-1d37-45a5-7ba3-2dcfb17e1fdc/episode.mp3"</span><span class="p">,</span>
+</span><span id="__span-67-9"><a id="__codelineno-67-9" name="__codelineno-67-9" href="#__codelineno-67-9"></a><span class="w">  </span><span class="nt">"uploadId"</span><span class="p">:</span><span class="w"> </span><span class="s2">"b8c96d9c-1d37-45a5-7ba3-2dcfb17e1fdc"</span><span class="p">,</span>
+</span><span id="__span-67-10"><a id="__codelineno-67-10" name="__codelineno-67-10" href="#__codelineno-67-10"></a><span class="w">  </span><span class="nt">"episodeId"</span><span class="p">:</span><span class="w"> </span><span class="mi">120525547</span><span class="p">,</span>
+</span><span id="__span-67-11"><a id="__codelineno-67-11" name="__codelineno-67-11" href="#__codelineno-67-11"></a><span class="w">  </span><span class="nt">"stationId"</span><span class="p">:</span><span class="w"> </span><span class="err">YOUR_STATION_ID</span>
+</span><span id="__span-67-12"><a id="__codelineno-67-12" name="__codelineno-67-12" href="#__codelineno-67-12"></a><span class="p">}</span>
 </span></code></pre></div></p>
+<p><code>fileKey</code> and <code>uploadId</code> (= <code>requestUuid</code>) both come from the 6-A response.
+No <code>parts</code> array is sent for a single-part S3 upload.</p>
 <p><strong>Request body (video):</strong>
-<div class="language-json highlight"><pre><span></span><code><span id="__span-66-1"><a id="__codelineno-66-1" name="__codelineno-66-1" href="#__codelineno-66-1"></a><span class="p">{</span>
-</span><span id="__span-66-2"><a id="__codelineno-66-2" name="__codelineno-66-2" href="#__codelineno-66-2"></a><span class="w">  </span><span class="nt">"userId"</span><span class="p">:</span><span class="w"> </span><span class="err">YOUR_USER_ID</span><span class="p">,</span>
-</span><span id="__span-66-3"><a id="__codelineno-66-3" name="__codelineno-66-3" href="#__codelineno-66-3"></a><span class="w">  </span><span class="nt">"uploadType"</span><span class="p">:</span><span class="w"> </span><span class="s2">"video"</span><span class="p">,</span>
-</span><span id="__span-66-4"><a id="__codelineno-66-4" name="__codelineno-66-4" href="#__codelineno-66-4"></a><span class="w">  </span><span class="nt">"origin"</span><span class="p">:</span><span class="w"> </span><span class="s2">"episode-media:upload"</span><span class="p">,</span>
-</span><span id="__span-66-5"><a id="__codelineno-66-5" name="__codelineno-66-5" href="#__codelineno-66-5"></a><span class="w">  </span><span class="nt">"caption"</span><span class="p">:</span><span class="w"> </span><span class="s2">"episode.mp4"</span><span class="p">,</span>
-</span><span id="__span-66-6"><a id="__codelineno-66-6" name="__codelineno-66-6" href="#__codelineno-66-6"></a><span class="w">  </span><span class="nt">"isExtractedFromVideo"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
-</span><span id="__span-66-7"><a id="__codelineno-66-7" name="__codelineno-66-7" href="#__codelineno-66-7"></a><span class="w">  </span><span class="nt">"isMultipartUpload"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
-</span><span id="__span-66-8"><a id="__codelineno-66-8" name="__codelineno-66-8" href="#__codelineno-66-8"></a><span class="w">  </span><span class="nt">"parts"</span><span class="p">:</span><span class="w"> </span><span class="p">[{</span><span class="w"> </span><span class="nt">"partNumber"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="nt">"etag"</span><span class="p">:</span><span class="w"> </span><span class="s2">"4d49fffd0ed1c6a291577ac47d26b997"</span><span class="w"> </span><span class="p">}],</span>
-</span><span id="__span-66-9"><a id="__codelineno-66-9" name="__codelineno-66-9" href="#__codelineno-66-9"></a><span class="w">  </span><span class="nt">"uploadId"</span><span class="p">:</span><span class="w"> </span><span class="s2">"9e1fdfce-4485-6bde-e582-3b7c84978d55"</span><span class="p">,</span>
-</span><span id="__span-66-10"><a id="__codelineno-66-10" name="__codelineno-66-10" href="#__codelineno-66-10"></a><span class="w">  </span><span class="nt">"episodeId"</span><span class="p">:</span><span class="w"> </span><span class="mi">120525547</span><span class="p">,</span>
-</span><span id="__span-66-11"><a id="__codelineno-66-11" name="__codelineno-66-11" href="#__codelineno-66-11"></a><span class="w">  </span><span class="nt">"stationId"</span><span class="p">:</span><span class="w"> </span><span class="err">YOUR_STATION_ID</span>
-</span><span id="__span-66-12"><a id="__codelineno-66-12" name="__codelineno-66-12" href="#__codelineno-66-12"></a><span class="p">}</span>
+<div class="language-json highlight"><pre><span></span><code><span id="__span-68-1"><a id="__codelineno-68-1" name="__codelineno-68-1" href="#__codelineno-68-1"></a><span class="p">{</span>
+</span><span id="__span-68-2"><a id="__codelineno-68-2" name="__codelineno-68-2" href="#__codelineno-68-2"></a><span class="w">  </span><span class="nt">"userId"</span><span class="p">:</span><span class="w"> </span><span class="err">YOUR_USER_ID</span><span class="p">,</span>
+</span><span id="__span-68-3"><a id="__codelineno-68-3" name="__codelineno-68-3" href="#__codelineno-68-3"></a><span class="w">  </span><span class="nt">"uploadType"</span><span class="p">:</span><span class="w"> </span><span class="s2">"video"</span><span class="p">,</span>
+</span><span id="__span-68-4"><a id="__codelineno-68-4" name="__codelineno-68-4" href="#__codelineno-68-4"></a><span class="w">  </span><span class="nt">"origin"</span><span class="p">:</span><span class="w"> </span><span class="s2">"episode-media:upload"</span><span class="p">,</span>
+</span><span id="__span-68-5"><a id="__codelineno-68-5" name="__codelineno-68-5" href="#__codelineno-68-5"></a><span class="w">  </span><span class="nt">"caption"</span><span class="p">:</span><span class="w"> </span><span class="s2">"episode.mp4"</span><span class="p">,</span>
+</span><span id="__span-68-6"><a id="__codelineno-68-6" name="__codelineno-68-6" href="#__codelineno-68-6"></a><span class="w">  </span><span class="nt">"isExtractedFromVideo"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
+</span><span id="__span-68-7"><a id="__codelineno-68-7" name="__codelineno-68-7" href="#__codelineno-68-7"></a><span class="w">  </span><span class="nt">"isMultipartUpload"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
+</span><span id="__span-68-8"><a id="__codelineno-68-8" name="__codelineno-68-8" href="#__codelineno-68-8"></a><span class="w">  </span><span class="nt">"parts"</span><span class="p">:</span><span class="w"> </span><span class="p">[{</span><span class="w"> </span><span class="nt">"partNumber"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="nt">"etag"</span><span class="p">:</span><span class="w"> </span><span class="s2">"4d49fffd0ed1c6a291577ac47d26b997"</span><span class="w"> </span><span class="p">}],</span>
+</span><span id="__span-68-9"><a id="__codelineno-68-9" name="__codelineno-68-9" href="#__codelineno-68-9"></a><span class="w">  </span><span class="nt">"uploadId"</span><span class="p">:</span><span class="w"> </span><span class="s2">"9e1fdfce-4485-6bde-e582-3b7c84978d55"</span><span class="p">,</span>
+</span><span id="__span-68-10"><a id="__codelineno-68-10" name="__codelineno-68-10" href="#__codelineno-68-10"></a><span class="w">  </span><span class="nt">"episodeId"</span><span class="p">:</span><span class="w"> </span><span class="mi">120525547</span><span class="p">,</span>
+</span><span id="__span-68-11"><a id="__codelineno-68-11" name="__codelineno-68-11" href="#__codelineno-68-11"></a><span class="w">  </span><span class="nt">"stationId"</span><span class="p">:</span><span class="w"> </span><span class="err">YOUR_STATION_ID</span>
+</span><span id="__span-68-12"><a id="__codelineno-68-12" name="__codelineno-68-12" href="#__codelineno-68-12"></a><span class="p">}</span>
 </span></code></pre></div></p>
 <table>
 <thead>
@@ -3343,54 +3646,137 @@ end-to-end Python example using endpoints <strong>6-A through 6-D</strong>.</p>
 <td><code>true</code> for mp4/mov; <code>false</code> for audio-only</td>
 </tr>
 <tr>
+<td><code>isMultipartUpload</code></td>
+<td>boolean</td>
+<td><code>false</code> with <code>fileKey</code> for the S3 audio path; <code>true</code> with <code>parts</code> for the GCS path</td>
+</tr>
+<tr>
+<td><code>fileKey</code></td>
+<td>string</td>
+<td>S3 audio path only — <code>fileKey</code> from 6-A</td>
+</tr>
+<tr>
 <td><code>parts</code></td>
 <td>array</td>
-<td>List of ETags from the storage PUT response</td>
+<td>GCS path only — list of <code>{partNumber, etag}</code> from the storage PUT response</td>
 </tr>
 <tr>
 <td><code>uploadId</code></td>
 <td>string</td>
 <td>For audio: use <code>requestUuid</code> from 6-A. For video: use <code>uploadId</code> from 6-A</td>
 </tr>
+<tr>
+<td><code>episodeId</code></td>
+<td>integer</td>
+<td>The Anchor ID of the episode to attach the media to. It may be an <strong>existing</strong> episode — see <a href="#replacing-the-audio-of-a-published-episode">Replacing the audio of a published episode</a></td>
+</tr>
 </tbody>
 </table>
 <h3 id="6-d-poll-for-media-validation">6-D. Poll for Media Validation<a class="headerlink" href="#6-d-poll-for-media-validation" title="Permanent link">&para;</a></h3>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-67-1"><a id="__codelineno-67-1" name="__codelineno-67-1" href="#__codelineno-67-1"></a>GET /v3/upload/media/{requestUuid}?includeMediaValidation=true&amp;isMumsCompatible=true  # audio
-</span><span id="__span-67-2"><a id="__codelineno-67-2" name="__codelineno-67-2" href="#__codelineno-67-2"></a>GET /v3/upload/media/{uploadId}?includeMediaValidation=true&amp;isMumsCompatible=true     # video
+<div class="language-text highlight"><pre><span></span><code><span id="__span-69-1"><a id="__codelineno-69-1" name="__codelineno-69-1" href="#__codelineno-69-1"></a>GET /v3/upload/media/{requestUuid}?includeMediaValidation=true&amp;isMumsCompatible=true  # audio
+</span><span id="__span-69-2"><a id="__codelineno-69-2" name="__codelineno-69-2" href="#__codelineno-69-2"></a>GET /v3/upload/media/{uploadId}?includeMediaValidation=true&amp;isMumsCompatible=true     # video
 </span></code></pre></div>
+<p>Two response shapes exist; handle both:</p>
 <table>
 <thead>
 <tr>
-<th>Response field</th>
-<th>Description</th>
+<th>Shape</th>
+<th>Where the state is</th>
+<th>Fields</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td><code>status</code></td>
-<td><code>"processing"</code> / <code>"completed"</code> / <code>"failed"</code></td>
+<td>Older / GCS</td>
+<td>top-level <code>status</code>: <code>"processing"</code> / <code>"completed"</code> / <code>"failed"</code></td>
+<td><code>mediaType</code>, <code>durationInMilliseconds</code>, <code>validationStatus</code></td>
 </tr>
 <tr>
-<td><code>mediaType</code></td>
-<td><code>"video"</code> / <code>"audio"</code></td>
-</tr>
-<tr>
-<td><code>durationInMilliseconds</code></td>
-<td>Duration in ms</td>
-</tr>
-<tr>
-<td><code>validationStatus</code></td>
-<td>Validation result</td>
+<td>Newer / S3 audio</td>
+<td>nested <code>request.state</code>: <code>"requested"</code> / <code>"processing"</code> / <code>"completed"</code> / <code>"failed"</code></td>
+<td><code>data</code>, top-level <code>isAnchorFormatFileReady</code> (boolean)</td>
 </tr>
 </tbody>
 </table>
-<p>Poll until <code>status</code> is <code>"completed"</code>.</p>
+<p>Treat the upload as finished when <code>status</code> is <code>"completed"</code>, <strong>or</strong>
+<code>request.state</code> is <code>"completed"</code>, <strong>or</strong> <code>isAnchorFormatFileReady</code> is <code>true</code>.
+Treat <code>"failed"</code> in either field as an error. In production the audio path
+took about 40 seconds from the end of the PUT.</p>
+<p>The newer shape may not carry a duration (it can read as 0 seconds right
+after the upload). Take the duration from <code>totalDuration</code> in <code>/overview</code>
+(1-B) instead.</p>
 <div class="admonition note">
 <p class="admonition-title">Audio polling may return 404 transiently</p>
 <p>For audio (S3) uploads, the poll endpoint sometimes returns HTTP 404
 for 30–60 seconds after <code>process_upload</code> completes before the record
 becomes available. Retry with backoff up to ~300 seconds.</p>
 </div>
+<hr />
+<h2 id="recovering-from-a-failed-upload">Recovering from a Failed Upload<a class="headerlink" href="#recovering-from-a-failed-upload" title="Permanent link">&para;</a></h2>
+<p>Episode creation is three independent calls (1-S → 6-A…6-D → 1-C), so a
+failure in the middle leaves a <strong>draft behind</strong>. If it failed before the
+media was processed, the draft is empty: no title, no media, no publish time
+(<code>title: null</code> in <code>episodePage</code>). If it failed after 6-D but before 1-C, the
+draft already has the media attached but still no title or publish time.</p>
+<ul>
+<li><strong>Do not start over</strong> with another 1-S call — that creates a second
+  episode. Reuse the draft's Anchor ID: continue from 6-A if it is empty, or
+  go straight to 1-C if the media is already attached.</li>
+<li>Before reusing it, check it via <code>/overview</code>: <code>isPublished</code> false, no
+  <code>publishOn</code> / <code>publishOnUnixTimestamp</code>, blank <code>title</code> — and
+  <code>totalDuration</code> 0 if you are about to upload. If it has a title or a
+  publish time, it is somebody's real episode — stop.</li>
+<li>In the browser, an unfinished draft can be reopened at
+  <code>https://creators.spotify.com/pod/show/{SHOW_ID}/episode/{EPISODE_ID}/wizard</code>
+  and resumes at the Details step.</li>
+<li>If you do not want the draft, delete it with 1-Z.</li>
+</ul>
+<hr />
+<h2 id="replacing-the-audio-of-a-published-episode">Replacing the Audio of a Published Episode<a class="headerlink" href="#replacing-the-audio-of-a-published-episode" title="Permanent link">&para;</a></h2>
+<p>The upload steps are generic: <code>process_upload</code> (6-C) attaches media to
+whatever <code>episodeId</code> you give it. Running <strong>only 6-A → 6-D against an
+existing episode</strong> swaps its audio and leaves everything else alone
+(first done on a published production episode on 2026-10-11, repeated
+since).</p>
+<ol>
+<li>Resolve the Anchor ID (1-A) and record the current <code>/overview</code> values:
+   <code>title</code>, <code>description</code>, <code>publishOn</code>, <code>isPublished</code>, <code>totalDuration</code>.</li>
+<li>6-A — get a signed URL for the new file.</li>
+<li>6-B — PUT the new file.</li>
+<li>6-C — <code>process_upload</code> with <code>episodeId</code> set to the existing Anchor ID.
+   The payload is identical to a first-time upload.</li>
+<li>6-D — poll until processing completes (about 40 s in our runs).</li>
+<li><strong>Do not call 1-S and do not call 1-C.</strong> Skipping 1-S means no new
+   episode appears; skipping 1-C means title, description and publish date
+   are never touched (and <code>publishOn</code> of a published episode could not be
+   changed there anyway).</li>
+<li>Read <code>/overview</code> again: <code>title</code> / <code>description</code> / <code>publishOn</code> /
+   <code>isPublished</code> must be unchanged and <code>totalDuration</code> must equal the new
+   file's length.</li>
+</ol>
+<p>Things to expect afterwards:</p>
+<ul>
+<li><code>/overview</code> reflects the new duration immediately. The duration exposed
+  through <code>spotifyconnector</code>'s <code>episodes()</code> (Spotify's public catalogue
+  cache) lagged behind and still showed the old length right after the
+  swap. Verify with <code>/overview</code>, not with the catalogue.</li>
+<li>The key is <code>totalDuration</code> in <code>/overview</code>; <code>durationInMilliseconds</code>
+  exists only in the upload poll response.</li>
+<li>A YouTube channel fed by the show's RSS feed does <strong>not</strong> pick up replaced
+  audio automatically (the already-ingested video keeps the old audio),
+  whereas edits to the episode description did propagate to the YouTube
+  video description within about 40 minutes in our test (2026-12-02).</li>
+</ul>
+<h3 id="checking-which-file-is-live">Checking which file is live<a class="headerlink" href="#checking-which-file-is-live" title="Permanent link">&para;</a></h3>
+<p>The RSS <code>&lt;enclosure&gt;</code> URL has the form</p>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-70-1"><a id="__codelineno-70-1" name="__codelineno-70-1" href="#__codelineno-70-1"></a>https://anchor.fm/s/{webStationId}/podcast/play/{ANCHOR_ID}/{URL-encoded CloudFront URL}
+</span></code></pre></div>
+<p>URL-decode the last segment to get the direct CloudFront URL. A <code>HEAD</code>
+request on that direct URL returns an <code>ETag</code> equal to the <strong>MD5 of the
+uploaded file</strong>, so you can tell whether the live audio is the file you have
+locally without downloading it (48 of 48 episodes matched, 2026-12-02).
+Prefer the direct URL for such checks — requests through the <code>/play/</code>
+redirect may be counted as plays or downloads.</p>
 
 
 

@@ -341,6 +341,25 @@
   
   
     <li class="md-tabs__item">
+      <a href="operations/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Operation Catalogue
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
       <a href="browser-automation/" class="md-tabs__link">
         
   
@@ -562,6 +581,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Research Methodology">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#how-confident-is-each-statement" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How confident is each statement?
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -652,6 +688,33 @@
     
   
     GraphQL API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="operations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Operation Catalogue
   
 
     
@@ -830,6 +893,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Research Methodology">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#how-confident-is-each-statement" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How confident is each statement?
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -872,7 +952,16 @@ with Spotify.</p>
 <a href="https://creators.spotify.com">Spotify for Creators</a> (formerly Anchor.fm),
 discovered through browser traffic analysis, GraphQL schema introspection,
 and JavaScript bundle AST analysis.</p>
-<p><strong>Last research: 2026-06-12</strong></p>
+<p><strong>Last research: 2026-12-09</strong> · <a href="changelog/">Changelog</a></p>
+<div class="admonition danger">
+<p class="admonition-title">API change (October 2026): GraphQL now requires persisted queries</p>
+<p>Since about 2026-10-01 the GraphQL endpoint rejects raw query strings and
+schema introspection. Only operations registered by the official web app
+can be called, identified by <code>operationName</code> + <code>sha256Hash</code>. The hashes
+are published in the web app's public JavaScript bundles — see
+<a href="graphql/#request-format">GraphQL API → Request Format</a>. The REST API
+is unaffected.</p>
+</div>
 <div class="admonition info">
 <p class="admonition-title">Platform change (2026-06-11): Plays redefined</p>
 <p>On 2026-06-11 Spotify redefined <strong>Plays</strong> as <em>30+ seconds listened = 1 play</em>,
@@ -895,14 +984,15 @@ together:</p>
 </span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>         │       ← Still active post-Anchor acquisition. Callable with Python + requests.
 </span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>         │
 </span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>         ├─ GraphQL API  (creators-graph.spotify.com/v2/graph-pq)
-</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>         │    └─ Analytics, comments, transcripts, chapters, etc.
+</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>         │    └─ Analytics, comments, polls, transcripts, chapters, etc.
 </span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>         │       ← New features are migrating here.
-</span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>         │
-</span><span id="__span-0-11"><a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>         ├─ Next.js Data API  (creators.spotify.com/interactivity/_next/data/)
-</span><span id="__span-0-12"><a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>         │    └─ SSR data fetch for the comments page
-</span><span id="__span-0-13"><a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>         │
-</span><span id="__span-0-14"><a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>         └─ spotifyconnector / generic.wg.spotify.com/podcasters/v0
-</span><span id="__span-0-15"><a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>              └─ Bearer token retrieval, episode list (unofficial Python library)
+</span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>         │       ← Persisted queries only (since Oct 2026).
+</span><span id="__span-0-11"><a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>         │
+</span><span id="__span-0-12"><a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>         ├─ Next.js Data API  (creators.spotify.com/interactivity/_next/data/)
+</span><span id="__span-0-13"><a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>         │    └─ SSR data fetch for the comments page
+</span><span id="__span-0-14"><a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>         │
+</span><span id="__span-0-15"><a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>         └─ spotifyconnector / generic.wg.spotify.com/podcasters/v0
+</span><span id="__span-0-16"><a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>              └─ Bearer token retrieval, episode list (unofficial Python library)
 </span></code></pre></div>
 <h3 id="when-to-use-which">When to use which<a class="headerlink" href="#when-to-use-which" title="Permanent link">&para;</a></h3>
 <table>
@@ -918,8 +1008,20 @@ together:</p>
 <td>anchor.fm REST API</td>
 </tr>
 <tr>
-<td>Fetch analytics, comments, or transcripts</td>
-<td>GraphQL API</td>
+<td>Create an episode, upload or replace audio/video, schedule it</td>
+<td>anchor.fm REST API</td>
+</tr>
+<tr>
+<td>List episodes including scheduled ones</td>
+<td>anchor.fm REST API (<code>episodePage</code>)</td>
+</tr>
+<tr>
+<td>Fetch analytics or comments, moderate comments, manage polls</td>
+<td>GraphQL API (persisted queries)</td>
+</tr>
+<tr>
+<td>Change the publish date of an already-published episode</td>
+<td>Browser automation</td>
 </tr>
 <tr>
 <td>Obtain a Bearer token</td>
@@ -969,11 +1071,15 @@ together:</p>
 </tr>
 <tr>
 <td><a href="rest-api/">REST API</a></td>
-<td>All anchor.fm REST endpoints (1-A through 1-Z, including episode delete)</td>
+<td>All anchor.fm REST endpoints (1-A through 1-Z, including episode delete), media upload (6-A to 6-D), recovering from a failed upload, replacing the audio of a published episode</td>
 </tr>
 <tr>
 <td><a href="graphql/">GraphQL API</a></td>
-<td>All GraphQL queries and mutations — analytics (overview / engagement / retention / audience growth / benchmarks / discovery funnel / AI insights), comments, transcripts, chapters</td>
+<td>The persisted-query request format and where to get hashes; analytics (overview / engagement / retention / benchmarks / discovery funnel / AI insights), comments, polls</td>
+</tr>
+<tr>
+<td><a href="operations/">Operation Catalogue</a></td>
+<td>All 245 registered GraphQL operations with their variables, generated from the public bundles</td>
 </tr>
 <tr>
 <td><a href="recipes/">Recipes</a></td>
@@ -981,7 +1087,7 @@ together:</p>
 </tr>
 <tr>
 <td><a href="browser-automation/">Browser Automation</a></td>
-<td>Playwright recipes for UI-only operations</td>
+<td>Playwright recipes for the Episode Wizard</td>
 </tr>
 <tr>
 <td><a href="changelog/">Changelog</a></td>
@@ -991,18 +1097,56 @@ together:</p>
 </table>
 <hr />
 <h2 id="research-methodology">Research Methodology<a class="headerlink" href="#research-methodology" title="Permanent link">&para;</a></h2>
-<p>Endpoints were discovered through three complementary methods:</p>
+<p>Endpoints were discovered through four complementary methods:</p>
 <ul>
 <li><strong>Browser traffic capture</strong> — injecting JavaScript <code>fetch</code> and <code>XHR</code> interceptors
   via DevTools, capturing live traffic, and performing real operations
   (episode create, update, delete, comment approve/delete/reply, pin, block)
   on a test show to capture mutation payloads</li>
-<li><strong>GraphQL schema introspection + live queries</strong> against a production show</li>
-<li><strong>JavaScript bundle AST analysis</strong> — extracting GraphQL operation ASTs from the
-  S4C analytics microfrontend bundle</li>
+<li><strong>GraphQL schema introspection + live queries</strong> against a production show
+  (possible until September 2026; the endpoint no longer allows either)</li>
+<li><strong>JavaScript bundle AST analysis</strong> — extracting the registered GraphQL
+  documents and their hashes from the three public web-app bundles
+  (analytics, interactivity, dashboard). This is now the only way to learn
+  what the GraphQL API offers, and it needs no login</li>
+<li><strong>Production use</strong> — the upload, scheduling, audio-replacement and
+  analytics routes documented here run in the author's own publishing and
+  reporting scripts, which is where most of the corrections since June 2026
+  come from</li>
 </ul>
 <p>Initial research: <strong>2026-05-25 to 2026-05-26</strong> /
-Last research: <strong>2026-06-12</strong> (see <a href="changelog/">Changelog</a>)</p>
+Last research: <strong>2026-12-09</strong> (see <a href="changelog/">Changelog</a>)</p>
+<h3 id="how-confident-is-each-statement">How confident is each statement?<a class="headerlink" href="#how-confident-is-each-statement" title="Permanent link">&para;</a></h3>
+<p>Pages mark claims with the date they were observed. As a rule of thumb:</p>
+<table>
+<thead>
+<tr>
+<th>Marking</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>"verified" / "measured" + date, or "confirmed" with a live source named</td>
+<td>Observed in a live API response or browser session on that date</td>
+</tr>
+<tr>
+<td>"confirmed in the bundle" / "registered" + date</td>
+<td>Present in a public JavaScript bundle on that date — proof that the operation exists, not that it was run</td>
+</tr>
+<tr>
+<td>"from the bundle", "not executed"</td>
+<td>Known by name and variables only; the authors have not run it</td>
+</tr>
+<tr>
+<td>"inferred"</td>
+<td>A guess from naming or symmetry</td>
+</tr>
+</tbody>
+</table>
+<p>Observations dated May–July 2026 come from the original research sessions
+and were not repeated for later updates unless a page says so.</p>
+<p>Anything older than a few months may have changed — these are private APIs.</p>
 <hr />
 <h2 id="contact">Contact<a class="headerlink" href="#contact" title="Permanent link">&para;</a></h2>
 <p>Found an error or noticed an API change? Feel free to reach out on X (Twitter): <a href="https://x.com/HiguchiKi">@HiguchiKi</a></p>

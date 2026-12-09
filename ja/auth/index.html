@@ -343,6 +343,25 @@
   
   
     <li class="md-tabs__item">
+      <a href="../operations/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  操作一覧
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
       <a href="../browser-automation/" class="md-tabs__link">
         
   
@@ -729,6 +748,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../operations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    操作一覧
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../browser-automation/" class="md-nav__link">
         
   
@@ -1005,6 +1051,8 @@
 <li><strong>Application → Cookies → <code>https://creators.spotify.com</code></strong> に移動する</li>
 <li><code>sp_dc</code> の <strong>Value</strong> 列をコピーする</li>
 </ol>
+<p><code>sp_dc</code> は長持ちするが期限はある。<code>_authenticate()</code> が失敗し始めたら、上の手順をやり直して
+保存してある値を入れ替える。</p>
 <hr />
 <h2 id="step-2-show-id">Step 2 — Show ID の確認<a class="headerlink" href="#step-2-show-id" title="Permanent link">&para;</a></h2>
 <p>Spotify for Creators の URL から直接確認できる。</p>
@@ -1028,8 +1076,10 @@
 </span><span id="__span-3-8"><a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a>    <span class="n">sp_key</span><span class="o">=</span><span class="s2">""</span><span class="p">,</span>  <span class="c1"># 引数は必須だが値は使われない（sp_dc のみで認証）</span>
 </span><span id="__span-3-9"><a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a><span class="p">)</span>
 </span><span id="__span-3-10"><a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a><span class="n">connector</span><span class="o">.</span><span class="n">_authenticate</span><span class="p">()</span>   <span class="c1"># 内部メソッド</span>
-</span><span id="__span-3-11"><a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a><span class="n">bearer</span> <span class="o">=</span> <span class="n">connector</span><span class="o">.</span><span class="n">_bearer</span>  <span class="c1"># 内部プロパティ — 短命な JWT</span>
+</span><span id="__span-3-11"><a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a><span class="n">bearer</span> <span class="o">=</span> <span class="n">connector</span><span class="o">.</span><span class="n">_bearer</span>  <span class="c1"># 内部プロパティ — 短命なアクセストークン</span>
 </span></code></pre></div>
+<p>Bearer トークンは短命。長時間動かすジョブは、トークンを実行をまたいで使い回さず
+<code>_authenticate()</code> を呼び直すこと。</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
 <p><code>_authenticate()</code> と <code>_bearer</code> は <code>spotifyconnector</code> ライブラリの内部（プライベート）属性。
@@ -1057,9 +1107,11 @@
 </span></code></pre></div>
 <div class="admonition warning">
 <p class="admonition-title">Warning</p>
-<p>POST リクエストには <code>Origin</code> と <code>Referer</code> ヘッダーが必要。
+<p>anchor.fm REST API への POST リクエストには <code>Origin</code> と <code>Referer</code> ヘッダーが必要。
 省略するとサーバーにリクエストが拒否される場合がある。</p>
 </div>
+<p>GraphQL エンドポイントは同じ Bearer トークンを使うが、リクエストボディが異なる —
+<a href="../graphql/#request-format">GraphQL API → リクエスト形式</a> を参照。</p>
 <hr />
 <h2 id="env">.env テンプレート<a class="headerlink" href="#env" title="Permanent link">&para;</a></h2>
 <div class="language-ini highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="na">SP_DC</span><span class="o">=</span><span class="s">your_sp_dc_value_here</span>
