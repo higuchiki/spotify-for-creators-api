@@ -28,13 +28,16 @@ This cookie is the root credential for the entire S4C session.
     payments, and all features. Never share it with anyone and store it
     in a `.env` file that is excluded from version control via `.gitignore`.
 
-### How to obtain them
+### How to obtain it
 
 1. Open Chrome and navigate to `https://creators.spotify.com`.
 2. Log in with your Spotify account.
 3. Open DevTools (`F12` or `Cmd+Option+I`).
 4. Go to **Application → Cookies → `https://creators.spotify.com`**.
 5. Copy the **Value** column for `sp_dc`.
+
+`sp_dc` is long-lived but does expire. When `_authenticate()` starts
+failing, repeat the steps above and replace the stored value.
 
 ---
 
@@ -72,8 +75,11 @@ connector = SpotifyConnector(
     sp_key="",  # required arg, but ignored — sp_dc alone authenticates
 )
 connector._authenticate()   # internal method
-bearer = connector._bearer  # internal property — short-lived JWT
+bearer = connector._bearer  # internal property — short-lived access token
 ```
+
+The Bearer token is short-lived. Long-running jobs should call
+`_authenticate()` again rather than cache the token across runs.
 
 !!! note
     `_authenticate()` and `_bearer` are internal (private) attributes of the
@@ -109,8 +115,12 @@ headers_post = {
 ```
 
 !!! warning
-    The `Origin` and `Referer` headers are required for POST requests.
-    Omitting them can cause the server to reject the request.
+    The `Origin` and `Referer` headers are required for POST requests to the
+    anchor.fm REST API. Omitting them can cause the server to reject the
+    request.
+
+The GraphQL endpoint takes the same Bearer token but a different request
+body — see [GraphQL API → Request Format](graphql.md#request-format).
 
 ---
 

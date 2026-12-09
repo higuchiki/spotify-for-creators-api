@@ -2,9 +2,18 @@
 
 **Endpoint:** `POST https://creators-graph.spotify.com/v2/graph-pq`
 
-The GraphQL API powers analytics, comments, transcripts, chapters, and most
-new Spotify for Creators features. It uses the same Bearer token as the
+The GraphQL API powers analytics, comments, polls, transcripts, chapters, and
+most new Spotify for Creators features. It uses the same Bearer token as the
 anchor.fm REST API.
+
+!!! danger "Persisted queries are mandatory since October 2026"
+    Between 2026-09-28 and 2026-10-01 the endpoint stopped accepting raw
+    GraphQL query strings. It now only executes **documents registered by the
+    official web app**, identified by `operationName` + `sha256Hash`.
+    Ad-hoc queries, your own field selections, and schema introspection are
+    all rejected. Everything on this page that was verified before that date
+    with a raw query is kept as **schema reference** — to call it today you
+    need a registered operation that selects the same fields.
 
 ---
 
@@ -12,22 +21,148 @@ anchor.fm REST API.
 
 ```json
 {
-  "operationName": "getShowData",
+  "operationName": "getShowMetadata",
   "variables": { "showUri": "spotify:show:YOUR_SHOW_ID" },
-  "query": "query getShowData($showUri: String!) { ... }"
+  "extensions": {
+    "persistedQuery": {
+      "version": 1,
+      "sha256Hash": "<64-hex hash of the registered document>"
+    }
+  }
 }
 ```
 
-!!! note "Persisted Queries"
-    The S4C web app uses **Persisted Queries (PQ)** — the `/v2/graph-pq`
-    path is the indicator. In browser traffic, the `query` field is an empty
-    string because the server looks up the query body by `operationName`
-    from a server-side registry.
+- Do **not** send a `query` field. `"query": ""` together with the extension
+  returned `400 Failed to parse payload` (measured 2026-11-09).
+- The hash pins the **document**, not the variables. Any variable the
+  registered document declares can be set freely — for example the
+  `$metricType` of `getEpisodeTotalByMetric` or `getShowTopEpisodesByMetric`
+  accepts any value of the metric enum.
+- You cannot add or remove fields. If no registered document selects the
+  field you want, that field is unreachable.
 
-    When calling from Python, include the full GraphQL query string in the
-    `query` field. **Confirmed (2026-06-11):** the server accepts full query
-    strings, and schema introspection is enabled — see
-    [Analytics Queries](#analytics-queries-verified) below.
+### What the server answers
+
+| You send | Result |
+|----------|--------|
+| A raw `query` string, no extension | `{"errors":[{"message":"PersistedQueryIdMissing", …}]}` |
+| The extension with a hash you computed yourself from your own query | `{"errors":[{"message":"Persisted query not found","extensions":{"classification":"PersistedQueryNotFound"}}]}` |
+| The extension **plus** `"query": ""` | HTTP 400 `Failed to parse payload` |
+| A registered `operationName` + its registered hash | Normal `{"data": …}` response |
+
+Authentication is unaffected: a `PersistedQuery*` error is **not** an auth
+error — the Bearer token was accepted.
+
+!!! warning "A failed call looks like an empty result"
+    These errors come back as an `errors` array, often with HTTP 200 and no
+    `data` key. Code written as `resp.json().get("data", {})… or 0` silently
+    turns "the call was rejected" into "the value is 0". Always check
+    `errors` first and keep "fetch failed" distinct from "zero".
+
+### Where the hashes come from
+
+The registered documents — full query AST **and** hash — are shipped inside
+the web app's JavaScript bundles, which are served **without login**:
+
+| Area | Entry page (HTTP 200 for anonymous visitors) | Bundle that holds the documents | Operations (2026-12-09) |
+|------|-----------------------------------------------|---------------------------------|-------------------------|
+| Analytics | `https://creators.spotify.com/analytics/show` | `microfrontend-analytics-cdn.spotifycdn.com/analytics/_next/static/chunks/pages/_app-*.js` | 101 |
+| Comments / polls | `https://creators.spotify.com/interactivity/show` | `microfrontend-interactivity-cdn.spotifycdn.com/interactivity/_next/static/chunks/<number>-*.js` (not `pages/_app` — scan every chunk) | 36 |
+| Everything else (episode editor, settings, monetisation) | `https://creators.spotify.com/pod/dashboard/home` | `d1rx8vrt2hn1hc.cloudfront.net/builds/bundle-*.js` | 116 |
+
+245 distinct operations in total (185 queries, 60 mutations; a few names
+appear in more than one bundle). The complete list with variables is on the
+[Operation Catalogue](operations.md) page.
+
+Each document appears in the minified source in this shape:
+
+```
+{__meta__:{hash:"<sha256>"},kind:"Document",definitions:[{kind:"OperationDefinition",operation:"query",name:{kind:"Name",value:"getShowMetadata"}, …
+```
+
+A minimal extractor:
+
+```python
+import re, requests
+
+UA = {"User-Agent": "Mozilla/5.0"}
+DOC = re.compile(
+    r'__meta__:\{hash:"([0-9a-f]{64})"\},kind:"Document",definitions:\[\{'
+    r'kind:"OperationDefinition",operation:"(?:query|mutation)",'
+    r'name:\{kind:"Name",value:"(\w+)"'
+)
+
+def discover(page, chunk_pattern):
+    html = requests.get(page, headers=UA, timeout=30).text
+    hashes = {}
+    for url in sorted(set(re.findall(chunk_pattern, html))):
+        js = requests.get(url, headers=UA, timeout=120).text
+        for sha, name in DOC.findall(js):
+            hashes.setdefault(name, sha)
+    return hashes
+
+analytics = discover(
+    "https://creators.spotify.com/analytics/show",
+    r'https://[a-z0-9.-]+/analytics/_next/static/chunks/[^"\' ]+\.js',
+)
+```
+
+The repository ships a fuller version,
+[`tools/s4c_pq.py`](https://github.com/higuchiki/spotify-for-creators-api/blob/main/tools/s4c_pq.py),
+which covers all three bundles and can also print a registered document back
+as readable GraphQL:
+
+```bash
+python tools/s4c_pq.py list                  # every operation with its variables
+python tools/s4c_pq.py show getShowMetadata  # the registered document as GraphQL text
+python tools/s4c_pq.py hashes > hashes.json  # {"operationName": "sha256", ...}
+```
+
+### Hashes rotate
+
+A hash changes whenever Spotify changes that document, and the bundle file
+names change with every web-app release (the analytics `_app` chunk was
+`_app-d1051031f30691f4.js` on 2026-11-09 and `_app-28d3091f9f688d7b.js` on
+2026-12-09). Do not hard-code hashes permanently. A robust client:
+
+1. keeps a local `operationName → hash` map,
+2. on `PersistedQueryNotFound`, re-extracts from the public bundles **once**
+   and retries,
+3. treats an operation that has disappeared from the bundles as removed.
+
+### Calling a registered operation from Python
+
+```python
+import requests
+
+GRAPHQL_URL = "https://creators-graph.spotify.com/v2/graph-pq"
+
+def graphql(bearer, hashes, operation, variables):
+    r = requests.post(
+        GRAPHQL_URL,
+        json={
+            "operationName": operation,
+            "variables": variables,
+            "extensions": {
+                "persistedQuery": {"version": 1, "sha256Hash": hashes[operation]}
+            },
+        },
+        headers={
+            "Authorization": f"Bearer {bearer}",
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+        },
+        timeout=30,
+    )
+    r.raise_for_status()
+    body = r.json()
+    if body.get("errors"):
+        raise RuntimeError(f"{operation}: {body['errors']}")
+    return body["data"]
+
+data = graphql(bearer, analytics, "getShowMetadata",
+               {"showUri": "spotify:show:YOUR_SHOW_ID"})
+```
 
 ---
 
@@ -43,7 +178,27 @@ headers = {
 
 ---
 
+## How to Read the Rest of This Page
+
+Three kinds of material follow, with different levels of confidence today:
+
+| Kind | Where | Status after the October 2026 change |
+|------|-------|---------------------------------------|
+| **Operation names** captured from browser traffic or bundles | [Operations Reference](#operations-reference) | Callable if the name is still in the [Operation Catalogue](operations.md). Names marked † are no longer registered |
+| **Nested ad-hoc queries** (`query { showByShowUri { analytics(…) } }`) verified live in June–July 2026 | [Analytics Queries](#analytics-queries-verified), `SHOW_SEGMENTED_AUDIENCE` and similar sections | **Cannot be sent as written any more.** They still describe the schema that the registered documents are built from |
+| **Signatures** such as `mutation pinComment($commentUri: CommentUri!)` | Comment and poll sections | The operation name and variable definitions of the registered document (selection set omitted). Send them as persisted queries with the variables shown |
+
+For the authoritative, current text of any operation run
+`python tools/s4c_pq.py show <operationName>`.
+
+---
+
 ## Operations Reference
+
+The tables below are a curated, annotated subset. † = captured in May–June
+2026 but **not present in any public bundle on 2026-12-09** (renamed, merged
+into another operation, or removed). The exhaustive, generated list is the
+[Operation Catalogue](operations.md).
 
 ### Show-Level Queries
 
@@ -54,10 +209,10 @@ Called when the show analytics page loads.
 | `getShowData` | query | Show basic info |
 | `getShowTopEpisodes` | query | Top episode rankings |
 | `getShowTopClips` | query | Top clip rankings |
-| `getShowAudienceAllPlatformsStats` | query | All-platforms listening stats |
-| `getShowAudienceAllPlatformsGeoStats` | query | Geographic listening stats |
-| `getShowAudienceDemographicsStats` | query | Audience demographics |
-| `getShowAudienceDiscoveryStats` | query | Discovery source stats |
+| `getShowAudienceAllPlatformsStats` † | query | All-platforms listening stats |
+| `getShowAudienceAllPlatformsGeoStats` † | query | Geographic listening stats |
+| `getShowAudienceDemographicsStats` † | query | Audience demographics |
+| `getShowAudienceDiscoveryStats` † | query | Discovery source stats |
 | `getShowImpressionsSourcesStats` | query | Impressions by source |
 | `getShowImpressionsTrendStats` | query | Impressions trend over time |
 | `getShowSmartlinksStats` | query | Smart link stats |
@@ -69,8 +224,8 @@ Called when the show analytics page loads.
 
 | Operation | Type | Description |
 |-----------|------|-------------|
-| `getShowOnSpotifyStats` | query | Spotify stats for the show (fires on date range change) |
-| `getShowOnSpotifyStatsNRT` | query | Near real-time Spotify stats |
+| `getShowOnSpotifyStats` † | query | Spotify stats for the show (fires on date range change) |
+| `getShowOnSpotifyStatsNRT` † | query | Near real-time Spotify stats |
 | `getShowOverviewStatsNRT` | query | Near real-time overall show stats |
 | `getPublishedEpisodeCount` | query | Count of published episodes |
 | `getShowMetadata` | query | Show metadata + all-time plays total (added Jun 2026) |
@@ -101,14 +256,17 @@ Called when the show analytics page loads.
 
 | Operation | Type | Description |
 |-----------|------|-------------|
-| `getShowAudienceDemographicsStats` | query | Age / gender breakdown |
-| `getShowAudienceAllPlatformsGeoStats` | query | Geographic breakdown across platforms |
-| `getShowAudienceAllPlatformsStats` | query | Cross-platform stats |
+| `getShowAudienceDemographicsStats` † | query | Age / gender breakdown |
+| `getShowAudienceAllPlatformsGeoStats` † | query | Geographic breakdown across platforms |
+| `getShowAudienceAllPlatformsStats` † | query | Cross-platform stats |
 | `getShowSegmentedAudienceTotal` | query | New vs returning listener totals (May 2026) |
-| `getShowSegmentedAudienceTimeSeries` | query | New vs returning listener daily time series (May 2026) |
-| `getAudienceGrowthTimeSeries` | query | Core fan / developing / new audience daily time series (Jun 2026) |
-| `getAudienceGrowthMetricSummary` | query | Core fan metric summary with period comparison (Jun 2026) |
-| `getAudienceGrowthInsights` | query | Core fan insights: retention and consumption vs total audience (Jun 2026) |
+| `getShowSegmentedAudience` | query | Totals **and** daily time series in one document (replaces the `…TimeSeries` operation) |
+| `getShowPlaysByAge` / `getShowPlaysByGender` / `getShowPlaysByGeo` | query | Demographic and geographic breakdowns (successors of the † demographics / geo operations) |
+| `getShowPlaysAndDownloadsByGeo` / `getShowPlaysAndDownloadsPlatformsStats` | query | All-platforms geography and app/device breakdown |
+| `getShowSegmentedAudienceTimeSeries` † | query | New vs returning listener daily time series (May 2026) |
+| `getAudienceGrowthTimeSeries` † | query | Core fan / developing / new audience daily time series (Jun 2026) |
+| `getAudienceGrowthMetricSummary` † | query | Core fan metric summary with period comparison (Jun 2026) |
+| `getAudienceGrowthInsights` † | query | Core fan insights: retention and consumption vs total audience (Jun 2026) |
 
 ### Analytics — Discovery Tab (New: Jun 2026)
 
@@ -177,38 +335,65 @@ Called from the episode detail and analytics pages.
 | `getChaptersEligibility` | query | Whether chapters can be used |
 | `createEpisodeSmartlink` | mutation | Create an episode smart link |
 | `getEverboardingModal` | query | Everboarding modal state |
-| `getLatestCommentsForShow` | query | Latest comments for the show |
+| `getLatestCommentsForShow` | query | Latest comments for the show (dashboard home widget). Variables: `showUri`, `primaryFilters`, `typeFilters`, `showCommentsPageSize` |
+| `getShowsForUser` / `WebGetUserShows` | query | Every show the signed-in user can manage — see [below](#getshowsforuser-list-all-shows-for-the-authenticated-user) |
+| `updateEpisodeChapters`, `updateEpisodeChaptersOptIn`, `updateShowChaptersOptIn` | mutation | Chapter editing and opt-in (names from the bundle; not exercised) |
+| `updateEpisodeTranscriptKnownKeywords`, `updateEpisodeTranscriptsOptIn`, `updateShowTranscriptsOptIn` | mutation | Transcript keyword list and opt-in (names from the bundle; not exercised) |
+| `updateCommentsOnForEpisode` | mutation | Per-episode comments on/off (name from the bundle; not exercised) |
+| `createBlockedWords` / `deleteBlockedWord` | mutation | Blocked-word list for comment moderation (names from the bundle; not exercised) |
 
 ### Comment Page Queries
 
 | Operation | Type | Description |
 |-----------|------|-------------|
-| `getCommentsAcrossEpisodes` | query | All comments across all episodes |
+| `getCommentsAcrossEpisodes` | query | All comments across all episodes — see [Get Comments for a Show](#get-comments-for-a-show-cross-episode) |
 | `getEpisodesWithSearch` | query | Episode search (used for comment filters) |
+| `getEpisodesWithInfiniteScroll` | query | Paged episode list for the comments page |
+| `getCommentSummariesByShow` / `getCommentsSummaryForEpisode` | query | AI comment summaries |
+| `GetCommentOrReply` | query | A single comment or reply by URI |
+| `getReactionsListForComment` | query | Reactions on a comment |
+| `getTranslatedComment` | query | Machine translation of a comment |
+| `createTopLevelComment` | mutation | Post a top-level comment as the show (`episodeUri`, `commentStr`) |
+| `commentReactByCommentUri` / `unreactToComment` | mutation | React to a comment as the show |
+| `markAllEpisodesAsRead` / `markEpisodeAsRead` / `markShowCommentsAsRead` / `markCommentSummariesAsSeen` | mutation | Unread-state housekeeping |
+| `unblockUserForShow` | mutation | Reverse of `blockUserForShow` (`showUri`, `username`) |
 
 ---
 
 ## Analytics Queries (Verified)
 
 > Verified 2026-06-11 by schema introspection and live queries against a
-> production show.
+> production show. **Historical:** the raw queries in this section stopped
+> working when persisted queries became mandatory (October 2026). The schema
+> they describe is unchanged as far as the registered documents show.
 
 ### Architecture: analytics are nested fields, not top-level operations
 
-The operation names captured from browser traffic (e.g.
-`getShowAudienceAllPlatformsStats`) are **not top-level Query fields** on
-`/v2/graph-pq` — sending them as ad-hoc queries returns a `ValidationError`.
-Analytics data is accessed through a nested structure instead:
+Operation names such as `getPerformanceStats` are **names of registered
+documents**, not top-level Query fields. Inside every one of those documents
+the data is reached through the same nested structure:
 
 - Show level: `showByShowUri` → `Show.analytics(getShowAnalyticsRequest: …)`
-- Episode level: `episodeByUri` → `Episode.analytics(getEpisodePlayCountRequest: …)`
+- Episode level (older documents): `episodeByUri` → `Episode.analytics(getEpisodePlayCountRequest: …)`
+- Episode level (current analytics documents): `coreEpisode(coreEpisodeRequest: …)` → `analyticsBatch(batchGetEpisodeAnalyticsItem: …)`
 
-!!! tip "Introspection is enabled — Persisted Queries are not required"
-    `/v2/graph-pq` accepts full GraphQL query strings, and standard schema
-    introspection works. You can discover the complete schema (including all
-    metric enums below) with a normal introspection query.
+!!! warning "Introspection and ad-hoc queries no longer work"
+    In June 2026 `/v2/graph-pq` accepted full query strings and standard
+    introspection. Both are rejected now (`PersistedQueryIdMissing`). To get
+    a metric, find a registered operation whose document requests it — the
+    `…ByMetric` operations take the metric as a variable and are the most
+    flexible:
+
+    | Operation | Variables |
+    |-----------|-----------|
+    | `getEpisodeTotalByMetric` | `episodeUri`, `metricType`, `window` |
+    | `getEpisodeTimeSeriesByMetric` | `episodeUri`, `metricType`, `window`, `aggregationType`, `customDateRange` |
+    | `getShowTopEpisodesByMetric` | `showUri`, `metricType`, `dateRangeWindow`, `customDateRange` |
+    | `getShowEpisodesByMetric` | paged episode list with one metric per episode |
 
 ### Show-Level Analytics
+
+Shape of the nested request (schema reference — not sendable as a raw query):
 
 ```graphql
 query {
@@ -252,8 +437,12 @@ query {
 | `SHOW_PLAYS` | **Spotify-only** plays (matches the Spotify-only starts total from the podcasters API) |
 | `SHOW_STREAMS` | **Spotify-only** streams (60s+ plays) |
 | `SHOW_STREAMS_AND_DOWNLOADS` | **All platforms** streams + downloads — matches the dashboard "All platforms" figure |
-| `SHOW_PLAYS_AND_DOWNLOADS` | All platforms plays + downloads (larger than streams + downloads) |
-| `SHOW_ALL_PLATFORMS_LISTENERS` | All-platforms unique listeners |
+| `SHOW_PLAYS_AND_OFF_PLATFORM_DOWNLOADS` | **All platforms** plays + downloads — the dashboard headline figure since June 2026. Current name of `SHOW_PLAYS_AND_DOWNLOADS` |
+| `SHOW_PLAYS_AND_OFF_PLATFORM_DOWNLOADS_AUDIENCE` | All-platforms audience for the above |
+| `SHOW_PLAYS_AUDIENCE` | Spotify-only audience |
+| `SHOW_OFF_PLATFORM_DOWNLOADS_AUDIENCE` | Off-platform download audience |
+| `SHOW_PLAYS_AND_DOWNLOADS` | Old name of `SHOW_PLAYS_AND_OFF_PLATFORM_DOWNLOADS`; not used by any registered document any more |
+| `SHOW_ALL_PLATFORMS_LISTENERS` | All-platforms unique listeners — **removed from the enum** (confirmed 2026-11-09); use `SHOW_PLAYS_AND_OFF_PLATFORM_DOWNLOADS_AUDIENCE` |
 | `SHOW_DOWNLOAD_LISTENERS` | Download listeners |
 | `SHOW_OFF_PLATFORM_DOWNLOADS` | Off-platform downloads (RSS apps etc.) |
 | `SHOW_LISTENERS` | Unique listeners (Spotify-scoped) |
@@ -269,12 +458,39 @@ query {
     total.
 
 !!! info "Plays redefined on 2026-06-11 (30s / AMP standard)"
-    The tests above predate Spotify's 2026-06-11 platform change, which
-    redefined a play as **30+ seconds listened** (AMP industry standard) and
+    The tests above were run on 2026-06-11, the day of Spotify's platform
+    change; it is not recorded whether they ran before or after the change
+    took effect. The change redefined a play as **30+ seconds listened** (AMP industry standard) and
     switched the dashboard headline metric to **Plays + Downloads**
     (Streams + Downloads is now "reference only"). Numerical relationships
     described above (e.g. `SHOW_PLAYS` ≒ starts total) may no longer hold
     under the new definition — see the [Changelog](changelog.md).
+
+!!! info "Metric renames found in November 2026"
+    Fetching the same episode under both names returned identical values
+    (2026-11-09):
+
+    | Old name | Current name |
+    |----------|--------------|
+    | `SHOW_PLAYS_AND_DOWNLOADS` | `SHOW_PLAYS_AND_OFF_PLATFORM_DOWNLOADS` |
+    | `EPISODE_PLAYS_AND_DOWNLOADS` | `EPISODE_PLAYS_AND_OFF_PLATFORM_DOWNLOADS` |
+    | `EPISODE_ALL_PLATFORMS_LISTENERS` | `EPISODE_PLAYS_AND_OFF_PLATFORM_DOWNLOADS_AUDIENCE` |
+
+    Other observations from the same date:
+
+    - Daily all-platforms plays + downloads = daily `SHOW_PLAYS` + daily
+      `SHOW_OFF_PLATFORM_DOWNLOADS` (both returned by `getPerformanceStats`).
+      The 30-day sum matched the 30-day total from `getPerformanceStatsNRT`.
+    - `SHOW_IMPRESSIONS_FUNNEL` (Reached / Interested / Consumed) is **not
+      requested by any registered document**, so it can no longer be fetched.
+      `getShowDiscoveryFunnelStats` is the replacement and now returns
+      impression and play **counts** as well as the completion rate.
+    - Metrics that only appear in the tables on this page and in no
+      registered document (for example `SHOW_LISTENERS`,
+      `SHOW_DOWNLOAD_LISTENERS`, `AUDIENCE_SIZE`,
+      `SHOW_WINDOWED_AVERAGE_COMPLETION_RATE`) can only be reached through an
+      operation that takes the metric as a variable — and only if the enum
+      still contains them, which has not been re-checked.
 
 !!! tip "One call replaces a per-episode loop"
     The sum of `EPISODE_STREAMS_AND_DOWNLOADS` across all episodes equals
@@ -303,6 +519,8 @@ query {
 | `WINDOW_CUSTOM` | Custom range (pass `customDateRange: { startDate, endDate }`) |
 
 ### Episode-Level Analytics
+
+Shape of the nested request (schema reference — not sendable as a raw query):
 
 ```graphql
 query {
@@ -336,9 +554,14 @@ query {
 | `EPISODE_PLAYS` | Plays (Spotify-scoped in our tests) |
 | `EPISODE_STREAMS` | Streams, 60s+ (Spotify-only) |
 | `EPISODE_LISTENERS` | Unique listeners |
-| `EPISODE_ALL_PLATFORMS_LISTENERS` | All-platforms unique listeners |
+| `EPISODE_ALL_PLATFORMS_LISTENERS` | All-platforms unique listeners — old name of `EPISODE_PLAYS_AND_OFF_PLATFORM_DOWNLOADS_AUDIENCE` |
 | `EPISODE_STREAMS_AND_DOWNLOADS` | **All platforms** streams + downloads |
-| `EPISODE_PLAYS_AND_DOWNLOADS` | All platforms plays + downloads |
+| `EPISODE_PLAYS_AND_DOWNLOADS` | All platforms plays + downloads — old name of `EPISODE_PLAYS_AND_OFF_PLATFORM_DOWNLOADS` |
+| `EPISODE_PLAYS_AND_OFF_PLATFORM_DOWNLOADS` | **All platforms** plays + downloads (current name) |
+| `EPISODE_PLAYS_AND_OFF_PLATFORM_DOWNLOADS_AUDIENCE` | All-platforms audience (current name) |
+| `EPISODE_PLAYS_AUDIENCE` | Spotify-only audience |
+| `EPISODE_PLAYS_BY_AGE` / `EPISODE_PLAYS_BY_GENDER` | Demographic breakdowns |
+| `EPISODE_COMMENTS` | Comment count |
 | `EPISODE_OFF_PLATFORM_DOWNLOADS` | Off-platform downloads |
 | `EPISODE_DOWNLOAD_LISTENERS` | Download listeners |
 | `EPISODE_PERFORMANCE` | Audience retention |
@@ -351,19 +574,30 @@ Podcasts etc.) can account for the majority of early plays.
 
 ## Comment Queries
 
+Most comment operations live in the **interactivity** bundle; the show- and
+episode-level settings (`updateIsCommentsEnabledForShowByShowUri`,
+`updateModerationPolicy`, `getCommentsOnForEpisode`,
+`updateCommentsOnForEpisode`) and `getLatestCommentsForShow` are in the
+**dashboard** bundle (see
+[Where the hashes come from](#where-the-hashes-come-from)). The GraphQL
+snippets in the comment and poll sections show only the **signature** of the
+registered document — operation name and variable definitions, as of
+2026-12-09. Send the operation name with those variables as a persisted
+query.
+
 ### Get Comments for an Episode
 
 ```graphql
-query getCommentsForEpisode {
-  getCommentsForEpisode(
-    episodeUri: String!
-    primaryFilters: [String!]!
-    commentTypesFilters: [String!]!
-    secondaryFilters: [String!]!
-    repliesFilter: [String!]!
-    pageSize: Int!
-  )
-}
+# Signature of the registered document. Full text: python tools/s4c_pq.py show getCommentsForEpisode
+query getCommentsForEpisode(
+  $episodeUri: EpisodeUri!,
+  $primaryFilters: [ListCommentPrimaryFilter!]!,
+  $commentTypesFilters: [ListCommentTypeFilter!]!,
+  $secondaryFilters: [ListCommentSecondaryFilter!]!,
+  $repliesFilter: [ListCommentPrimaryFilter!]!,
+  $pageSize: Int!,
+  $pageToken: String
+)
 ```
 
 **`primaryFilters` values:**
@@ -379,6 +613,14 @@ query getCommentsForEpisode {
 |-------|---------|
 | `LIST_COMMENT_TYPE_FILTER_ROOT` | Root (top-level) comments |
 | `LIST_COMMENT_TYPE_FILTER_REPLY` | Reply comments |
+
+Registered variable types (2026-12-09): `$episodeUri: EpisodeUri!`,
+`$primaryFilters: [ListCommentPrimaryFilter!]!`,
+`$commentTypesFilters: [ListCommentTypeFilter!]!`,
+`$secondaryFilters: [ListCommentSecondaryFilter!]!`,
+`$repliesFilter: [ListCommentPrimaryFilter!]!`, `$pageSize: Int!`,
+`$pageToken: String` (optional — pass the previous response's
+`nextPageToken` to page).
 
 **Variables example (fetch all comments):**
 ```json
@@ -401,17 +643,51 @@ query getCommentsForEpisode {
 }
 ```
 
-### Get Comments for a Show (Cross-episode) — Verified 2026-06-23, schema corrected & author fields added 2026-07-27
+### Get Comments for a Show (Cross-episode)
 
-> **Important:** The operation name `getLatestCommentsForShow` appears in browser
-> network traffic, but it is a **Persisted Query alias** — it does **not** exist as a
-> top-level field in the `/v2/graph-pq` schema. The actual path is
-> `showByShowUri` → `Show.showComments(…)`, the same entry point used for analytics.
+*Schema verified 2026-06-23, corrected 2026-07-27; persisted-query route
+added 2026-11-09.*
 
-> **Schema correction (2026-07-27):** an earlier revision of this page showed a
-> simplified signature (`primaryFilters:`/`comments{…}`). The verified working shape
-> uses a `listShowCommentsRequest` input object and returns
-> `decoratedCommentOrReply` items, as below.
+Two registered operations read `Show.showComments`:
+
+| Operation | Bundle | Variables | Use |
+|-----------|--------|-----------|-----|
+| `getCommentsAcrossEpisodes` | interactivity | `showUri`, `primaryFilters`, `commentTypeFilters`, `secondaryFilters`, `repliesFilter`, `pageSize`, `pageToken` | Full comments page — pageable, returns author metadata, moderation flags and reply counts |
+| `getLatestCommentsForShow` | dashboard | `showUri`, `primaryFilters`, `typeFilters`, `showCommentsPageSize` | Home-page widget — latest few comments plus an unread flag |
+
+Note the spelling: `commentTypeFilters` here, but `commentTypesFilters` (with
+an **s**) in `getCommentsForEpisode`.
+
+**`getCommentsAcrossEpisodes` variables example:**
+```json
+{
+  "showUri": "spotify:show:YOUR_SHOW_ID",
+  "primaryFilters": ["LIST_COMMENT_PRIMARY_FILTER_PUBLISHED"],
+  "commentTypeFilters": ["LIST_COMMENT_TYPE_FILTER_ROOT"],
+  "secondaryFilters": [],
+  "repliesFilter": ["LIST_COMMENT_PRIMARY_FILTER_PUBLISHED"],
+  "pageSize": 20,
+  "pageToken": ""
+}
+```
+
+The response is `data.showByShowUri.showComments` with `nextPageToken` and a
+`decoratedCommentOrReply[]` list. Each item carries `commentUri`,
+`episodeUri`, `isBlocked`, `isShowMember` and the comment body under
+`oneOfCommentOrReply`.
+
+!!! note "Episode publish dates are not in this response"
+    The `episode` object returned here has no publish date. Look dates up
+    with `getEpisodesForShow` (`showUri`, `pageSize`, `pageToken` →
+    `items[].publishedOn.seconds`) and join on the episode URI.
+
+The underlying schema, as verified with a raw query in July 2026 (schema
+reference — not sendable as written any more):
+
+> The schema correction of 2026-07-27 still applies: `showComments` takes a
+> `listShowCommentsRequest` input object and returns `decoratedCommentOrReply`
+> items — not the simplified `primaryFilters:` / `comments{…}` shape shown in
+> an earlier revision.
 
 ```graphql
 query {
@@ -451,9 +727,11 @@ query {
 }
 ```
 
-> **Warning:** Including `LIST_COMMENT_PRIMARY_FILTER_NEEDS_REVIEW` in
-> `primaryFilters` causes a `DataFetchingException` on this query. Use
-> `LIST_COMMENT_PRIMARY_FILTER_PUBLISHED` only. (Contrast with
+> **Warning:** In June 2026, including
+> `LIST_COMMENT_PRIMARY_FILTER_NEEDS_REVIEW` in `primaryFilters` caused a
+> `DataFetchingException` on `showComments`. Use
+> `LIST_COMMENT_PRIMARY_FILTER_PUBLISHED` only unless you have re-tested it
+> through `getCommentsAcrossEpisodes`. (Contrast with
 > `getCommentsForEpisode`, which accepts both values safely.)
 
 This query fetches comments across **all episodes of the show** in a single
@@ -490,15 +768,18 @@ union (`UserIdString` \| `ParentEntityUriString`) carrying raw ids.
 ### Get Comment Replies
 
 ```graphql
-query GetCommentReplies {
-  GetCommentReplies(
-    episodeUri: String!
-    primaryFilters: [String!]!
-    parentCommentUri: String!
-    pageSize: Int!
-  )
-}
+# Signature of the registered document. Full text: python tools/s4c_pq.py show GetCommentReplies
+query GetCommentReplies(
+  $episodeUri: EpisodeUri!,
+  $parentCommentUri: String!,
+  $primaryFilters: [ListCommentPrimaryFilter!]!,
+  $pageToken: String,
+  $pageSize: Int
+)
 ```
+
+`$pageSize: Int` and `$pageToken: String` are optional in the registered
+document.
 
 **Variables example:**
 ```json
@@ -516,15 +797,14 @@ query GetCommentReplies {
 ### Get Pinned Comment
 
 ```graphql
-query getPinnedCommentForEpisode {
-  getPinnedCommentForEpisode(
-    episodeUri: String!
-    primaryFilters: [String!]!
-    commentTypesFilters: [String!]!
-    pageSize: Int!
-    pageToken: String!
-  )
-}
+# Signature of the registered document. Full text: python tools/s4c_pq.py show getPinnedCommentForEpisode
+query getPinnedCommentForEpisode(
+  $episodeUri: EpisodeUri!,
+  $primaryFilters: [ListCommentPrimaryFilter!]!,
+  $commentTypesFilters: [ListCommentTypeFilter!]!,
+  $pageSize: Int!,
+  $pageToken: String
+)
 ```
 
 **Variables example:**
@@ -542,15 +822,17 @@ query getPinnedCommentForEpisode {
 
 ## Comment Settings Mutations
 
+These two operations are in the **dashboard** bundle, not the interactivity
+one.
+
 ### Enable / Disable Comments
 
 ```graphql
-mutation updateIsCommentsEnabledForShowByShowUri {
-  updateIsCommentsEnabledForShowByShowUri(
-    isEnabled: Boolean!
-    showUri: String!
-  )
-}
+# Signature of the registered document. Full text: python tools/s4c_pq.py show updateIsCommentsEnabledForShowByShowUri
+mutation updateIsCommentsEnabledForShowByShowUri(
+  $showUri: ShowUri!,
+  $isEnabled: Boolean!
+)
 ```
 
 ```json
@@ -563,13 +845,12 @@ mutation updateIsCommentsEnabledForShowByShowUri {
 ### Set Moderation Policy
 
 ```graphql
-mutation updateModerationPolicy {
-  updateModerationPolicy(
-    showUri: String!
-    moderationSignal: String!
-    moderationPolicy: String!
-  )
-}
+# Signature of the registered document. Full text: python tools/s4c_pq.py show updateModerationPolicy
+mutation updateModerationPolicy(
+  $showUri: ShowUri!,
+  $moderationSignal: ModerationSignal!,
+  $moderationPolicy: ModerationPolicy!
+)
 ```
 
 | `moderationSignal` | Always use `"SENSITIVITY_OVERALL"` |
@@ -588,14 +869,19 @@ mutation updateModerationPolicy {
 ## Comment Management Mutations
 
 All comment management mutations were confirmed from live browser traffic
-captured on **2026-05-26** using a test show.
+captured on **2026-05-26** using a test show. Every mutation in this section
+(approve, delete, reply, mark as read, pin, unpin, block, thread last-seen)
+is still registered in the interactivity bundle on 2026-12-09; the two
+settings mutations in the previous section are in the dashboard bundle. None
+has been re-executed since persisted queries became mandatory.
 
 ### Approve a Comment
 
 ```graphql
-mutation publishCommentByCommentUri {
-  publishCommentByCommentUri(commentUri: String!)
-}
+# Signature of the registered document. Full text: python tools/s4c_pq.py show publishCommentByCommentUri
+mutation publishCommentByCommentUri(
+  $commentUri: CommentUri!
+)
 ```
 
 ```json
@@ -609,9 +895,11 @@ mutation publishCommentByCommentUri {
 ### Delete a Comment
 
 ```graphql
-mutation deleteCommentByCommentUri {
-  deleteCommentByCommentUri(commentUri: String!, filter: String!)
-}
+# Signature of the registered document. Full text: python tools/s4c_pq.py show deleteCommentByCommentUri
+mutation deleteCommentByCommentUri(
+  $commentUri: CommentUri!,
+  $filter: DeleteCommentFilter!
+)
 ```
 
 **`filter` values:**
@@ -631,12 +919,11 @@ mutation deleteCommentByCommentUri {
 ### Reply to a Comment (as Creator)
 
 ```graphql
-mutation createCommentReplyByCommentUri {
-  createCommentReplyByCommentUri(
-    parentCommentUri: String!
-    replyStr: String!
-  )
-}
+# Signature of the registered document. Full text: python tools/s4c_pq.py show createCommentReplyByCommentUri
+mutation createCommentReplyByCommentUri(
+  $parentCommentUri: CommentUri!,
+  $replyStr: String!
+)
 ```
 
 ```json
@@ -654,9 +941,10 @@ mutation createCommentReplyByCommentUri {
 ### Mark a Comment as Read
 
 ```graphql
-mutation markCommentAsRead {
-  markCommentAsRead(commentUri: String!)
-}
+# Signature of the registered document. Full text: python tools/s4c_pq.py show markCommentAsRead
+mutation markCommentAsRead(
+  $commentUri: CommentUri!
+)
 ```
 
 ```json
@@ -669,9 +957,10 @@ You can also call it independently.
 ### Pin a Comment
 
 ```graphql
-mutation pinComment {
-  pinComment(commentUri: String!)
-}
+# Signature of the registered document. Full text: python tools/s4c_pq.py show pinComment
+mutation pinComment(
+  $commentUri: CommentUri!
+)
 ```
 
 ```json
@@ -686,9 +975,10 @@ mutation pinComment {
 ### Unpin a Comment
 
 ```graphql
-mutation unPinComment {
-  unPinComment(commentUri: String!)
-}
+# Signature of the registered document. Full text: python tools/s4c_pq.py show unPinComment
+mutation unPinComment(
+  $commentUri: CommentUri!
+)
 ```
 
 ```json
@@ -698,9 +988,11 @@ mutation unPinComment {
 ### Block a User
 
 ```graphql
-mutation blockUserForShow {
-  blockUserForShow(username: String!, showUri: String!)
-}
+# Signature of the registered document. Full text: python tools/s4c_pq.py show blockUserForShow
+mutation blockUserForShow(
+  $showUri: ShowUri!,
+  $username: String!
+)
 ```
 
 ```json
@@ -712,22 +1004,24 @@ mutation blockUserForShow {
 
 !!! note
     - `username` is the Spotify internal user ID (format: `21xxxxx`). Obtain
-      it from the `author.uri` or `author.username` field in the
+      it from `oneOfAuthorDisplayMetadata.username` (on
+      `UserAuthorDisplayMetadata`) of a comment or reply in the
       `getCommentsForEpisode` response.
     - Blocking applies to the **entire show** (all episodes).
     - The UI presents an option to simultaneously delete the comment.
       If selected, `deleteCommentByCommentUri` fires in the same request batch.
-    - `unblockUserForShow` is expected to exist symmetrically (not confirmed).
+    - `unblockUserForShow` exists with the same variables (`showUri`,
+      `username`) — confirmed in the interactivity and dashboard bundles on
+      2026-12-09; not executed.
 
 ### Update Thread Creator Last Seen
 
 ```graphql
-mutation updateThreadCreatorLastSeen {
-  updateThreadCreatorLastSeen(
-    parentCommentUri: String!
-    primaryFilters: [String!]!
-  )
-}
+# Signature of the registered document. Full text: python tools/s4c_pq.py show updateThreadCreatorLastSeen
+mutation updateThreadCreatorLastSeen(
+  $parentCommentUri: CommentUri!,
+  $primaryFilters: [ListCommentPrimaryFilter!]!
+)
 ```
 
 ```json
@@ -764,8 +1058,9 @@ You can retrieve comment IDs from the `getCommentsForEpisode` query response.
 | Operation | Who | Automatable via API |
 |-----------|-----|---------------------|
 | Post comment (listener) | Listener | No (no creator-side post UI) |
-| Post comment (creator) | Creator | Unknown (mutation name not captured) |
-| Fetch comments | Creator | Yes — `getCommentsForEpisode` |
+| Post comment (creator) | Creator | Yes — `createTopLevelComment` (`episodeUri`, `commentStr`; name from the bundle, not executed) |
+| Fetch comments (one episode) | Creator | Yes — `getCommentsForEpisode` |
+| Fetch comments (whole show) | Creator | Yes — `getCommentsAcrossEpisodes` |
 | Approve comment | Creator | Yes — `publishCommentByCommentUri` |
 | Delete comment | Creator | Yes — `deleteCommentByCommentUri` |
 | Reply (creator) | Creator | Yes — `createCommentReplyByCommentUri` |
@@ -774,6 +1069,8 @@ You can retrieve comment IDs from the `getCommentsForEpisode` query response.
 | Pin comment | Creator | Yes — `pinComment` |
 | Unpin comment | Creator | Yes — `unPinComment` |
 | Block user | Creator | Yes — `blockUserForShow` |
+| Unblock user | Creator | Yes — `unblockUserForShow` (not executed) |
+| React to a comment | Creator | Yes — `commentReactByCommentUri` / `unreactToComment` (not executed) |
 | Un-approve (revert to review) | Creator | **Not available — no UI or API for this** |
 
 ---
@@ -783,16 +1080,15 @@ You can retrieve comment IDs from the `getCommentsForEpisode` query response.
 ### Create or Update a Poll (Upsert)
 
 ```graphql
-mutation createPollForEpisode {
-  createPollForEpisode(
-    episodeUri: String!
-    question: String!
-    options: [PollOption!]!
-    type: String!
-    openingDate: Int!
-    closingDate: Int!
-  )
-}
+# Signature of the registered document. Full text: python tools/s4c_pq.py show createPollForEpisode
+mutation createPollForEpisode(
+  $episodeUri: EpisodeUri!,
+  $question: String!,
+  $openingDate: Long!,
+  $closingDate: Long!,
+  $type: PollType!,
+  $options: [NewPollOptionInput!]!
+)
 ```
 
 !!! note
@@ -819,14 +1115,19 @@ mutation createPollForEpisode {
 | `question` | Max 140 characters |
 | `options` | Min 2, max 7. Each `description` max 50 characters |
 | `type` | `"SINGLE_CHOICE"` or `"MULTIPLE_CHOICE"` |
-| `openingDate` / `closingDate` | Unix timestamp in seconds |
+| `openingDate` / `closingDate` | Unix timestamp in seconds (declared as `Long!` in the registered document) |
+
+Registered variable types (2026-12-09): `$episodeUri: EpisodeUri!`,
+`$question: String!`, `$openingDate: Long!`, `$closingDate: Long!`,
+`$type: PollType!`, `$options: [NewPollOptionInput!]!`.
 
 ### Delete a Poll
 
 ```graphql
-mutation deletePollForEpisode {
-  deletePollForEpisode(episodeUri: String!)
-}
+# Signature of the registered document. Full text: python tools/s4c_pq.py show deletePollForEpisode
+mutation deletePollForEpisode(
+  $episodeUri: EpisodeUri!
+)
 ```
 
 ```json
@@ -837,6 +1138,13 @@ mutation deletePollForEpisode {
     Deleting a poll also deletes all votes already cast.
 
 ---
+
+## May 2026 Metrics (Raw-Query Era)
+
+The three metric sections below were verified with raw nested queries in
+June 2026. The queries are schema reference now; the registered operations
+that return the same data are `getShowSegmentedAudience` /
+`getShowSegmentedAudienceTotal` and `getShowDiscoveryFunnelStats`.
 
 ### `SHOW_SEGMENTED_AUDIENCE` — Audience Segmentation (New: May 2026)
 
@@ -960,8 +1268,12 @@ query {
             steps {
               stepName
               displayName
-              value
               conversionRateToNext
+              stepValue {
+                __typename
+                ... on CountValueLong { countValue: value }
+                ... on RatioValueFloat { ratioValue: value }
+              }
               periodOverPeriodPercentageDiff
             }
           }
@@ -978,7 +1290,7 @@ query {
 |-------|------|-------------|
 | `stepName` | `String` | Internal name (`"impressions"`, `"plays"`, `"average_completion_rate"`) |
 | `displayName` | `String` | Human-readable label (`"Impressions"`, `"Plays"`, `"Average Completion Rate"`) |
-| `value` | `Long` | Raw count (absent for `average_completion_rate`) |
+| `stepValue` | union | `CountValueLong { value }` for counts (impressions, plays) or `RatioValueFloat { value }` for rates. There is **no** direct `value` field on the step — earlier versions of this page were wrong |
 | `conversionRateToNext` | `Float` | Step-to-step conversion rate (e.g. `0.15` = 15% impression-to-play rate) |
 | `periodOverPeriodPercentageDiff` | `Float` | Change vs. previous equivalent period (e.g. `0.42` = +42%) |
 
@@ -1021,8 +1333,9 @@ streams/starts — this is an aggregate average across the full window.
 ### New `Show` fields — existence confirmed, not yet tested (May 2026)
 
 The following fields were added to the `Show` type in the May 2026 update.
-They appear in the schema via introspection but have **not been tested with
-live queries**. Use with caution.
+They appeared in the schema via introspection (June 2026) but have **not
+been tested with live queries**, and introspection is no longer available to
+re-check them. Use with caution.
 
 **Sponsorship:**
 
@@ -1040,29 +1353,29 @@ live queries**. Use with caution.
 > (`microfrontend-analytics-cdn.spotifycdn.com`). All queries are confirmed
 > to exist in the production bundle; live execution has not been independently
 > verified for every query.
+>
+> **Updated 2026-12-09:** from here to the Enum Reference, each operation's
+> GraphQL block marked *"Registered document as of 2026-12-09"* is the
+> **current** document taken from the public bundle on that date, not the
+> June reconstruction. The surrounding prose, response notes and enum
+> descriptions still date from June 2026. The three `getAudienceGrowth*`
+> operations and `getShowSegmentedAudienceTimeSeries` are no longer
+> registered; their June reconstructions are kept and marked as such.
+> Spotify edits these documents over time — for the text of the day, run
+> `python tools/s4c_pq.py show <operation>`.
 
 ### `getEngagementStats` — Daily Engagement Time Series
 
 Fires when the Engagement tab loads. Returns daily time-series data for
 consumption time, average consumption time, comments, and follower growth.
 
+*Registered document as of 2026-12-09 (from the public bundle). Variables: `$showUri: ShowUri!`, `$dateRangeWindow: AnalyticsWindow!`, `$customDateRange: CustomDateRangeInput`, `$hasComments: Boolean!`.*
+
 ```graphql
-query getEngagementStats(
-  $showUri: ShowUri!,
-  $dateRangeWindow: AnalyticsWindow!,
-  $customDateRange: CustomDateRangeInput,
-  $publishedAfter: TimestampInput,
-  $publishedBefore: TimestampInput,
-  $hasComments: Boolean!
-) {
+query getEngagementStats($showUri: ShowUri!, $dateRangeWindow: AnalyticsWindow!, $customDateRange: CustomDateRangeInput, $hasComments: Boolean!) {
   showByShowUri(getShowByShowUriRequest: {showUri: $showUri}) {
     uri
-    consumptionTimeDaily: analytics(getShowAnalyticsRequest: {
-      showAnalyticsMetricType: SHOW_CONSUMPTION,
-      aggregationType: AGGREGATION_TYPE_DAILY,
-      window: $dateRangeWindow,
-      customDateRange: $customDateRange
-    }) {
+    consumptionTimeDaily: analytics(getShowAnalyticsRequest: {showAnalyticsMetricType: SHOW_CONSUMPTION, aggregationType: AGGREGATION_TYPE_DAILY, window: $dateRangeWindow, customDateRange: $customDateRange}) {
       startDate
       endDate
       analyticsValue {
@@ -1083,12 +1396,7 @@ query getEngagementStats(
         }
       }
     }
-    avgConsumptionTimeDaily: analytics(getShowAnalyticsRequest: {
-      showAnalyticsMetricType: SHOW_AVERAGE_CONSUMPTION_TIME,
-      aggregationType: AGGREGATION_TYPE_DAILY,
-      window: $dateRangeWindow,
-      customDateRange: $customDateRange
-    }) {
+    avgConsumptionTimeDaily: analytics(getShowAnalyticsRequest: {showAnalyticsMetricType: SHOW_AVERAGE_CONSUMPTION_TIME, aggregationType: AGGREGATION_TYPE_DAILY, window: $dateRangeWindow, customDateRange: $customDateRange}) {
       startDate
       endDate
       analyticsValue {
@@ -1100,8 +1408,71 @@ query getEngagementStats(
               endDate
               value {
                 __typename
-                ... on AverageConsumptionTimeValue {
-                  averageConsumptionSeconds
+                ... on ConsumptionValue {
+                  totalConsumptionHours
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    commentsDaily: analytics(getShowAnalyticsRequest: {showAnalyticsMetricType: SHOW_COMMENTS, aggregationType: AGGREGATION_TYPE_DAILY, window: $dateRangeWindow, customDateRange: $customDateRange}) @include(if: $hasComments) {
+      startDate
+      endDate
+      analyticsValue {
+        analyticsValue {
+          __typename
+          ... on TimeSeriesValue {
+            points {
+              date
+              endDate
+              value {
+                __typename
+                ... on CountValueLong {
+                  value
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    followersDaily: analytics(getShowAnalyticsRequest: {showAnalyticsMetricType: SHOW_FOLLOWERS, aggregationType: AGGREGATION_TYPE_DAILY, window: $dateRangeWindow, customDateRange: $customDateRange}) {
+      startDate
+      endDate
+      analyticsValue {
+        analyticsValue {
+          __typename
+          ... on TimeSeriesValue {
+            points {
+              date
+              endDate
+              value {
+                __typename
+                ... on CountValueLong {
+                  value
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    followerGrowthDaily: analytics(getShowAnalyticsRequest: {showAnalyticsMetricType: SHOW_FOLLOWER_GROWTH, aggregationType: AGGREGATION_TYPE_DAILY, window: $dateRangeWindow, customDateRange: $customDateRange}) {
+      startDate
+      endDate
+      analyticsValue {
+        analyticsValue {
+          __typename
+          ... on TimeSeriesValue {
+            points {
+              date
+              endDate
+              value {
+                __typename
+                ... on CountValueLong {
+                  value
                 }
               }
             }
@@ -1118,14 +1489,14 @@ query getEngagementStats(
 | Type | Fields | Description |
 |------|--------|-------------|
 | `ConsumptionValue` | `totalConsumptionHours` | Total listening time in hours for the period/day |
-| `AverageConsumptionTimeValue` | `averageConsumptionSeconds` | Per-listener average consumption in seconds |
+| `AverageConsumptionTimeValue` | `averageConsumptionSeconds` | Per-listener average consumption in seconds. **Seen in the schema in June 2026; no registered document selects it as of 2026-12-09** |
 
 **Corresponding dashboard metrics:**
 
 | Dashboard label | MetricType | Response field |
 |-----------------|-----------|----------------|
 | 視聴時間 (Total consumption time) | `SHOW_CONSUMPTION` | `ConsumptionValue.totalConsumptionHours` |
-| 平均視聴時間 (Avg consumption time / listener) | `SHOW_AVERAGE_CONSUMPTION_TIME` | `AverageConsumptionTimeValue.averageConsumptionSeconds` |
+| 平均視聴時間 (Avg consumption time / listener) | `SHOW_AVERAGE_CONSUMPTION_TIME` | The registered document (2026-12-09) selects only `ConsumptionValue.totalConsumptionHours` for `avgConsumptionTimeDaily` / `avgConsumptionTimeTotal`; what that value means for this metric has not been measured |
 
 ### `getEngagementStatsNRT` — Engagement Totals with Period Comparison
 
@@ -1133,23 +1504,13 @@ Returns aggregate totals for the period (not time-series), with
 `periodOverPeriodPercentageDiff` for each metric. This is the near-real-time
 (NRT) counterpart to `getEngagementStats`.
 
+*Registered document as of 2026-12-09 (from the public bundle). Variables: `$showUri: ShowUri!`, `$dateRangeWindow: AnalyticsWindow!`, `$customDateRange: CustomDateRangeInput`, `$includePeriodComparison: Boolean!`, `$hasComments: Boolean!`.*
+
 ```graphql
-query getEngagementStatsNRT(
-  $showUri: ShowUri!,
-  $dateRangeWindow: AnalyticsWindow!,
-  $customDateRange: CustomDateRangeInput,
-  $includePeriodComparison: Boolean!,
-  $hasComments: Boolean!
-) {
+query getEngagementStatsNRT($showUri: ShowUri!, $dateRangeWindow: AnalyticsWindow!, $customDateRange: CustomDateRangeInput, $includePeriodComparison: Boolean!, $hasComments: Boolean!) {
   showByShowUri(getShowByShowUriRequest: {showUri: $showUri}) {
     uri
-    consumptionTimeTotal: analytics(getShowAnalyticsRequest: {
-      showAnalyticsMetricType: SHOW_CONSUMPTION,
-      aggregationType: AGGREGATION_TYPE_TOTAL,
-      window: $dateRangeWindow,
-      customDateRange: $customDateRange,
-      includePeriodComparison: $includePeriodComparison
-    }) {
+    consumptionTimeTotal: analytics(getShowAnalyticsRequest: {showAnalyticsMetricType: SHOW_CONSUMPTION, aggregationType: AGGREGATION_TYPE_TOTAL, window: $dateRangeWindow, customDateRange: $customDateRange, includePeriodComparison: $includePeriodComparison}) {
       analyticsValue {
         analyticsValue {
           __typename
@@ -1160,21 +1521,36 @@ query getEngagementStatsNRT(
         periodOverPeriodPercentageDiff
       }
     }
-    avgConsumptionTimeTotal: analytics(getShowAnalyticsRequest: {
-      showAnalyticsMetricType: SHOW_AVERAGE_CONSUMPTION_TIME,
-      aggregationType: AGGREGATION_TYPE_TOTAL,
-      window: $dateRangeWindow,
-      customDateRange: $customDateRange,
-      includePeriodComparison: $includePeriodComparison
-    }) {
+    avgConsumptionTimeTotal: analytics(getShowAnalyticsRequest: {showAnalyticsMetricType: SHOW_AVERAGE_CONSUMPTION_TIME, aggregationType: AGGREGATION_TYPE_TOTAL, window: $dateRangeWindow, customDateRange: $customDateRange, includePeriodComparison: $includePeriodComparison}) {
       analyticsValue {
         analyticsValue {
           __typename
-          ... on AverageConsumptionTimeValue {
-            averageConsumptionSeconds
+          ... on ConsumptionValue {
+            totalConsumptionHours
           }
         }
         periodOverPeriodPercentageDiff
+      }
+    }
+    commentsTotal: analytics(getShowAnalyticsRequest: {showAnalyticsMetricType: SHOW_COMMENTS, aggregationType: AGGREGATION_TYPE_TOTAL, window: $dateRangeWindow, customDateRange: $customDateRange, includePeriodComparison: $includePeriodComparison}) @include(if: $hasComments) {
+      analyticsValue {
+        analyticsValue {
+          __typename
+          ... on SingleValueLong {
+            value
+          }
+        }
+        periodOverPeriodPercentageDiff
+      }
+    }
+    followerGrowthTotal: analytics(getShowAnalyticsRequest: {showAnalyticsMetricType: SHOW_FOLLOWER_GROWTH, aggregationType: AGGREGATION_TYPE_TOTAL, window: $dateRangeWindow, customDateRange: $customDateRange}) {
+      analyticsValue {
+        analyticsValue {
+          __typename
+          ... on SingleValueLong {
+            value
+          }
+        }
       }
     }
   }
@@ -1190,20 +1566,13 @@ field (e.g. `0.366` = +36.6%).
 Returns the weekly retention rate: the fraction of this week's listeners
 who also listened the previous week.
 
+*Registered document as of 2026-12-09 (from the public bundle). Variables: `$showUri: ShowUri!`, `$dateRangeWindow: AnalyticsWindow!`.*
+
 ```graphql
-query getShowRetention(
-  $showUri: ShowUri!,
-  $dateRangeWindow: AnalyticsWindow!,
-  $publishedAfter: TimestampInput,
-  $publishedBefore: TimestampInput
-) {
+query getShowRetention($showUri: ShowUri!, $dateRangeWindow: AnalyticsWindow!) {
   showByShowUri(getShowByShowUriRequest: {showUri: $showUri}) {
     uri
-    retentionWeekly: analytics(getShowAnalyticsRequest: {
-      showAnalyticsMetricType: SHOW_RETENTION,
-      aggregationType: AGGREGATION_TYPE_WEEKLY,
-      window: $dateRangeWindow
-    }) {
+    retentionWeekly: analytics(getShowAnalyticsRequest: {showAnalyticsMetricType: SHOW_RETENTION, aggregationType: AGGREGATION_TYPE_WEEKLY, window: $dateRangeWindow}) {
       startDate
       endDate
       analyticsValue {
@@ -1238,34 +1607,20 @@ the 90-day retention chart.
 Returns the average completion rate for each of the 10 most recently
 published episodes, measured over the first 7 days after publication.
 
+*Registered document as of 2026-12-09 (from the public bundle). Variables: `$showUri: ShowUri!`.*
+
 ```graphql
 query getEpisodeCompletionRates($showUri: ShowUri!) {
   showByShowUri(getShowByShowUriRequest: {showUri: $showUri}) {
     uri
-    latestEpisodes: episodesV2(listEpisodesV2Request: {
-      sort: {sortBy: PUBLISHED_ON, sortOrder: DESC},
-      filter: PUBLISHED_EPISODES,
-      pagination: {pageSize: 10},
-      episodeMetadataFieldMask: {
-        paths: [
-          "hosted_episode.title",
-          "hosted_episode.published_on",
-          "hosted_episode.uri",
-          "non_hosted_episode.title",
-          "non_hosted_episode.published_on",
-          "non_hosted_episode.uri"
-        ]
-      }
-    }) {
+    latestEpisodes: episodesV2(listEpisodesV2Request: {sort: {sortBy: PUBLISHED_ON, sortOrder: DESC}, filter: PUBLISHED_EPISODES, pagination: {pageSize: 10}, episodeMetadataFieldMask: {paths: ["hosted_episode.title", "hosted_episode.published_on", "hosted_episode.uri", "non_hosted_episode.title", "non_hosted_episode.published_on", "non_hosted_episode.uri"]}}) {
       items {
         uri
         title
-        publishedOn { seconds }
-        completionRate: analyticsBatch(batchGetEpisodeAnalyticsItem: {
-          episodeAnalyticsMetricType: EPISODE_AVERAGE_COMPLETION_RATE,
-          aggregationType: AGGREGATION_TYPE_TOTAL,
-          window: WINDOW_FIRST_SEVEN_DAYS
-        }) {
+        publishedOn {
+          seconds
+        }
+        completionRate: analyticsBatch(batchGetEpisodeAnalyticsItem: {episodeAnalyticsMetricType: EPISODE_AVERAGE_COMPLETION_RATE, aggregationType: AGGREGATION_TYPE_TOTAL, window: WINDOW_FIRST_SEVEN_DAYS}) {
           analyticsValue {
             analyticsValue {
               __typename
@@ -1291,19 +1646,12 @@ window used for the "エピソードの完全再生率" chart.
 
 Returns a time series for a single episode and any `EpisodeAnalyticsMetricType`.
 
+*Registered document as of 2026-12-09 (from the public bundle). Variables: `$episodeUri: EpisodeUri!`, `$metricType: EpisodeAnalyticsMetricType!`, `$window: AnalyticsWindow!`, `$aggregationType: AggregationType!`, `$customDateRange: CustomDateRangeInput`.*
+
 ```graphql
-query getEpisodeTimeSeriesByMetric(
-  $episodeUri: EpisodeUri!,
-  $metricType: EpisodeAnalyticsMetricType!,
-  $window: AnalyticsWindow!,
-  $aggregationType: AggregationType!
-) {
-  episodeByUri(getEpisodeRequest: {episodeUri: $episodeUri}) {
-    analyticsBatch(batchGetEpisodeAnalyticsItem: {
-      episodeAnalyticsMetricType: $metricType,
-      aggregationType: $aggregationType,
-      window: $window
-    }) {
+query getEpisodeTimeSeriesByMetric($episodeUri: EpisodeUri!, $metricType: EpisodeAnalyticsMetricType!, $window: AnalyticsWindow!, $aggregationType: AggregationType!, $customDateRange: CustomDateRangeInput) {
+  coreEpisode(coreEpisodeRequest: {episodeUri: $episodeUri}) {
+    analyticsBatch(batchGetEpisodeAnalyticsItem: {episodeAnalyticsMetricType: $metricType, aggregationType: $aggregationType, window: $window, customDateRange: $customDateRange}) {
       startDate
       endDate
       analyticsValue {
@@ -1314,12 +1662,16 @@ query getEpisodeTimeSeriesByMetric(
               date
               value {
                 __typename
-                ... on CountValueLong { longValue: value }
+                ... on CountValueLong {
+                  longValue: value
+                }
                 ... on ConsumptionValue {
                   totalConsumptionHours
                   foregroundConsumptionPercent
                 }
-                ... on RatioValueFloat { floatValue: value }
+                ... on RatioValueFloat {
+                  floatValue: value
+                }
               }
             }
           }
@@ -1343,6 +1695,9 @@ tiers: **core fans** (highly engaged), **developing audience**, and
 **new audience**.
 
 ### `getAudienceGrowthTimeSeries` — Core Fan Tier Daily Time Series
+
+!!! warning "No longer registered"
+    This operation was in the June 2026 bundle but is **not in any public bundle on 2026-12-09**, so it cannot be called any more. The reconstruction below is kept for reference.
 
 ```graphql
 query getAudienceGrowthTimeSeries(
@@ -1386,6 +1741,9 @@ query getAudienceGrowthTimeSeries(
 
 ### `getAudienceGrowthMetricSummary` — Core Fan Summary with Period Comparison
 
+!!! warning "No longer registered"
+    This operation was in the June 2026 bundle but is **not in any public bundle on 2026-12-09**, so it cannot be called any more. The reconstruction below is kept for reference.
+
 ```graphql
 query getAudienceGrowthMetricSummary(
   $showUri: ShowUri!,
@@ -1425,6 +1783,9 @@ comparison.
 
 ### `getAudienceGrowthInsights` — Core Fan Behavioral Insights
 
+!!! warning "No longer registered"
+    This operation was in the June 2026 bundle but is **not in any public bundle on 2026-12-09**, so it cannot be called any more. The reconstruction below is kept for reference.
+
 ```graphql
 query getAudienceGrowthInsights(
   $showUri: ShowUri!,
@@ -1462,24 +1823,12 @@ from comparable shows.
 
 ### `getBenchmarkTotal` — Benchmark Totals
 
+*Registered document as of 2026-12-09 (from the public bundle). Variables: `$showUri: ShowUri!`, `$window: AnalyticsWindow!`, `$benchmarkMetricType: BenchmarkMetricType!`, `$benchmarkEpisodePool: BenchmarkEpisodePool!`.*
+
 ```graphql
-query getBenchmarkTotal(
-  $showUri: ShowUri!,
-  $window: AnalyticsWindow!,
-  $benchmarkMetricType: BenchmarkMetricType!,
-  $benchmarkEpisodePool: BenchmarkEpisodePool!
-) {
+query getBenchmarkTotal($showUri: ShowUri!, $window: AnalyticsWindow!, $benchmarkMetricType: BenchmarkMetricType!, $benchmarkEpisodePool: BenchmarkEpisodePool!) {
   showByShowUri(getShowByShowUriRequest: {showUri: $showUri}) {
-    benchmarkTotal: analytics(getShowAnalyticsRequest: {
-      showAnalyticsMetricType: SHOW_BENCHMARK_EPISODE,
-      aggregationType: AGGREGATION_TYPE_TOTAL,
-      window: $window,
-      benchmarkParams: {
-        metricType: $benchmarkMetricType,
-        episodePool: $benchmarkEpisodePool,
-        percentiles: [20, 40, 50, 60, 80]
-      }
-    }) {
+    benchmarkTotal: analytics(getShowAnalyticsRequest: {showAnalyticsMetricType: SHOW_BENCHMARK_EPISODE, aggregationType: AGGREGATION_TYPE_TOTAL, window: $window, benchmarkParams: {metricType: $benchmarkMetricType, episodePool: $benchmarkEpisodePool, percentiles: [20, 40, 50, 60, 80]}}) {
       analyticsValue {
         analyticsValue {
           __typename
@@ -1500,6 +1849,31 @@ query getBenchmarkTotal(
 ```
 
 ### `getBenchmarkTimeSeries` — Benchmark Over Time
+
+*Registered document as of 2026-12-09 (from the public bundle). Variables: `$showUri: ShowUri!`, `$window: AnalyticsWindow!`, `$benchmarkMetricType: BenchmarkMetricType!`, `$benchmarkEpisodePool: BenchmarkEpisodePool!`.*
+
+```graphql
+query getBenchmarkTimeSeries($showUri: ShowUri!, $window: AnalyticsWindow!, $benchmarkMetricType: BenchmarkMetricType!, $benchmarkEpisodePool: BenchmarkEpisodePool!) {
+  showByShowUri(getShowByShowUriRequest: {showUri: $showUri}) {
+    analytics(getShowAnalyticsRequest: {showAnalyticsMetricType: SHOW_BENCHMARK_EPISODE, aggregationType: AGGREGATION_TYPE_DAILY, window: $window, benchmarkParams: {metricType: $benchmarkMetricType, episodePool: $benchmarkEpisodePool, percentiles: [20, 40, 50, 60, 80]}}) {
+      analyticsValue {
+        analyticsValue {
+          __typename
+          ... on BenchmarkTimeSeriesValue {
+            points {
+              label
+              percentiles {
+                percentile
+                value
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+```
 
 Same structure as `getBenchmarkTotal` but with
 `aggregationType: AGGREGATION_TYPE_DAILY`.
@@ -1540,20 +1914,13 @@ discovery funnel. The underlying metric is `SHOW_DISCOVERY_FUNNEL` (already
 documented). This query reveals the exact field structure used by the
 production app.
 
+*Registered document as of 2026-12-09 (from the public bundle). Variables: `$showUri: ShowUri!`, `$dateRangeWindow: AnalyticsWindow!`, `$customDateRange: CustomDateRangeInput`.*
+
 ```graphql
-query getShowDiscoveryFunnelStats(
-  $showUri: ShowUri!,
-  $dateRangeWindow: AnalyticsWindow!,
-  $customDateRange: CustomDateRangeInput
-) {
+query getShowDiscoveryFunnelStats($showUri: ShowUri!, $dateRangeWindow: AnalyticsWindow!, $customDateRange: CustomDateRangeInput) {
   showByShowUri(getShowByShowUriRequest: {showUri: $showUri}) {
     uri
-    discoveryFunnel: analytics(getShowAnalyticsRequest: {
-      showAnalyticsMetricType: SHOW_DISCOVERY_FUNNEL,
-      aggregationType: AGGREGATION_TYPE_TOTAL,
-      window: $dateRangeWindow,
-      customDateRange: $customDateRange
-    }) {
+    discoveryFunnel: analytics(getShowAnalyticsRequest: {showAnalyticsMetricType: SHOW_DISCOVERY_FUNNEL, aggregationType: AGGREGATION_TYPE_TOTAL, window: $dateRangeWindow, customDateRange: $customDateRange, includePeriodComparison: true}) {
       analyticsValue {
         analyticsValue {
           __typename
@@ -1567,8 +1934,12 @@ query getShowDiscoveryFunnelStats(
               periodOverPeriodPercentageDiff
               stepValue {
                 __typename
-                ... on CountValueLong { countValue: value }
-                ... on RatioValueFloat { ratioValue: value }
+                ... on CountValueLong {
+                  countValue: value
+                }
+                ... on RatioValueFloat {
+                  ratioValue: value
+                }
               }
             }
           }
@@ -1603,29 +1974,19 @@ The browser uses named operations `getShowSegmentedAudienceTotal` and
 
 ### `getShowSegmentedAudienceTotal`
 
+*Registered document as of 2026-12-09 (from the public bundle). Variables: `$showUri: ShowUri!`, `$dateRangeWindow: AnalyticsWindow!`, `$customDateRange: CustomDateRangeInput`.*
+
 ```graphql
-query getShowSegmentedAudienceTotal(
-  $showUri: ShowUri!,
-  $dateRangeWindow: AnalyticsWindow!,
-  $customDateRange: CustomDateRangeInput
-) {
+query getShowSegmentedAudienceTotal($showUri: ShowUri!, $dateRangeWindow: AnalyticsWindow!, $customDateRange: CustomDateRangeInput) {
   showByShowUri(getShowByShowUriRequest: {showUri: $showUri}) {
     uri
-    segmentedAudienceTotal: analytics(getShowAnalyticsRequest: {
-      showAnalyticsMetricType: SHOW_SEGMENTED_AUDIENCE,
-      aggregationType: AGGREGATION_TYPE_TOTAL,
-      window: $dateRangeWindow,
-      customDateRange: $customDateRange
-    }) {
-      startDate
-      endDate
+    segmentedAudienceTotal: analytics(getShowAnalyticsRequest: {showAnalyticsMetricType: SHOW_SEGMENTED_AUDIENCE, aggregationType: AGGREGATION_TYPE_TOTAL, window: $dateRangeWindow, customDateRange: $customDateRange}) {
       analyticsValue {
         analyticsValue {
           __typename
           ... on SegmentedAudienceValue {
             returningAudience
             newAudience
-            totalAudience
           }
         }
       }
@@ -1635,6 +1996,9 @@ query getShowSegmentedAudienceTotal(
 ```
 
 ### `getShowSegmentedAudienceTimeSeries`
+
+!!! warning "No longer registered"
+    This operation was in the June 2026 bundle but is **not in any public bundle on 2026-12-09**, so it cannot be called any more. The reconstruction below is kept for reference.
 
 ```graphql
 query getShowSegmentedAudienceTimeSeries(
@@ -1683,23 +2047,13 @@ query getShowSegmentedAudienceTimeSeries(
 
 ### `getShowStreamsAndDownloadsDaily` — All-Platforms Streams+Downloads
 
+*Registered document as of 2026-12-09 (from the public bundle). Variables: `$showUri: ShowUri!`, `$aggregationType: AggregationType!`, `$dateRangeWindow: AnalyticsWindow!`, `$customDateRange: CustomDateRangeInput`.*
+
 ```graphql
-query getShowStreamsAndDownloadsDaily(
-  $showUri: ShowUri!,
-  $aggregationType: AggregationType!,
-  $dateRangeWindow: AnalyticsWindow!,
-  $customDateRange: CustomDateRangeInput,
-  $publishedAfter: TimestampInput,
-  $publishedBefore: TimestampInput
-) {
+query getShowStreamsAndDownloadsDaily($showUri: ShowUri!, $aggregationType: AggregationType!, $dateRangeWindow: AnalyticsWindow!, $customDateRange: CustomDateRangeInput) {
   showByShowUri(getShowByShowUriRequest: {showUri: $showUri}) {
     uri
-    streamsAndDownloadsDaily: analytics(getShowAnalyticsRequest: {
-      showAnalyticsMetricType: SHOW_STREAMS_AND_DOWNLOADS,
-      aggregationType: $aggregationType,
-      window: $dateRangeWindow,
-      customDateRange: $customDateRange
-    }) {
+    streamsAndDownloadsDaily: analytics(getShowAnalyticsRequest: {showAnalyticsMetricType: SHOW_STREAMS_AND_DOWNLOADS, aggregationType: $aggregationType, window: $dateRangeWindow, customDateRange: $customDateRange}) {
       startDate
       endDate
       analyticsValue {
@@ -1711,7 +2065,9 @@ query getShowStreamsAndDownloadsDaily(
               endDate
               value {
                 __typename
-                ... on CountValueLong { value }
+                ... on CountValueLong {
+                  value
+                }
               }
             }
           }
@@ -1728,41 +2084,29 @@ hardcoded). Pass `AGGREGATION_TYPE_DAILY`, `AGGREGATION_TYPE_WEEKLY`, or
 
 ### `getShowTopEpisodesByMetric` — Top Episodes for Any Metric
 
+*Registered document as of 2026-12-09 (from the public bundle). Variables: `$showUri: ShowUri!`, `$metricType: EpisodeAnalyticsMetricType!`, `$dateRangeWindow: AnalyticsWindow!`, `$customDateRange: CustomDateRangeInput`.*
+
 ```graphql
-query getShowTopEpisodesByMetric(
-  $showUri: ShowUri!,
-  $metricType: EpisodeAnalyticsMetricType!,
-  $dateRangeWindow: AnalyticsWindow!,
-  $customDateRange: CustomDateRangeInput
-) {
+query getShowTopEpisodesByMetric($showUri: ShowUri!, $metricType: EpisodeAnalyticsMetricType!, $dateRangeWindow: AnalyticsWindow!, $customDateRange: CustomDateRangeInput) {
   showByShowUri(getShowByShowUriRequest: {showUri: $showUri}) {
     uri
-    episodesV2(listEpisodesV2Request: {
-      sort: {sortBy: PUBLISHED_ON, sortOrder: DESC},
-      filter: PUBLISHED_EPISODES,
-      pagination: {pageSize: 250},
-      episodeMetadataFieldMask: {
-        paths: [
-          "hosted_episode.title", "hosted_episode.published_on", "hosted_episode.uri",
-          "non_hosted_episode.title", "non_hosted_episode.published_on", "non_hosted_episode.uri"
-        ]
-      }
-    }) {
+    episodesV2(listEpisodesV2Request: {sort: {sortBy: PUBLISHED_ON, sortOrder: DESC}, filter: PUBLISHED_EPISODES, pagination: {pageSize: 250}, episodeMetadataFieldMask: {paths: ["hosted_episode.title", "hosted_episode.published_on", "hosted_episode.uri", "non_hosted_episode.title", "non_hosted_episode.published_on", "non_hosted_episode.uri"]}}) {
       items {
         uri
         title
-        publishedOn { seconds }
-        metric: analyticsBatch(batchGetEpisodeAnalyticsItem: {
-          episodeAnalyticsMetricType: $metricType,
-          aggregationType: AGGREGATION_TYPE_TOTAL,
-          window: $dateRangeWindow,
-          customDateRange: $customDateRange
-        }) {
+        publishedOn {
+          seconds
+        }
+        metric: analyticsBatch(batchGetEpisodeAnalyticsItem: {episodeAnalyticsMetricType: $metricType, aggregationType: AGGREGATION_TYPE_TOTAL, window: $dateRangeWindow, customDateRange: $customDateRange}) {
           analyticsValue {
             analyticsValue {
               __typename
-              ... on SingleValueLong { value }
-              ... on PercentageValueFloat { value }
+              ... on SingleValueLong {
+                value
+              }
+              ... on ConsumptionValue {
+                totalConsumptionHours
+              }
             }
           }
         }
@@ -1776,20 +2120,13 @@ query getShowTopEpisodesByMetric(
 
 Returns top episodes ranked by impressions, with a breakdown by impression source.
 
+*Registered document as of 2026-12-09 (from the public bundle). Variables: `$showUri: ShowUri!`, `$dateRangeWindow: AnalyticsWindow!`, `$customDateRange: CustomDateRangeInput`.*
+
 ```graphql
-query getShowTopEpisodesByImpressions(
-  $showUri: ShowUri!,
-  $dateRangeWindow: AnalyticsWindow!,
-  $customDateRange: CustomDateRangeInput
-) {
+query getShowTopEpisodesByImpressions($showUri: ShowUri!, $dateRangeWindow: AnalyticsWindow!, $customDateRange: CustomDateRangeInput) {
   showByShowUri(getShowByShowUriRequest: {showUri: $showUri}) {
     uri
-    topEpisodesByImpressions: analytics(getShowAnalyticsRequest: {
-      showAnalyticsMetricType: TOP_EPISODES_BY_IMPRESSIONS_FACETED,
-      aggregationType: AGGREGATION_TYPE_TOTAL,
-      window: $dateRangeWindow,
-      customDateRange: $customDateRange
-    }) {
+    topEpisodesByImpressions: analytics(getShowAnalyticsRequest: {showAnalyticsMetricType: TOP_EPISODES_BY_IMPRESSIONS_FACETED, aggregationType: AGGREGATION_TYPE_TOTAL, window: $dateRangeWindow, customDateRange: $customDateRange}) {
       startDate
       endDate
       analyticsValue {
@@ -1800,7 +2137,9 @@ query getShowTopEpisodesByImpressions(
               episodeUri
               episode {
                 title
-                publishedOn { seconds }
+                publishedOn {
+                  seconds
+                }
               }
               facetedValue {
                 totalValue
@@ -1832,6 +2171,8 @@ S4C now generates AI-powered insights about analytics trends.
 
 ### `generateAnalyticsInsight` — Trigger AI Insight Generation
 
+*Registered document as of 2026-12-09 (from the public bundle). Variables: `$generateInsightRequest: GenerateInsightRequestInput!`.*
+
 ```graphql
 mutation generateAnalyticsInsight($generateInsightRequest: GenerateInsightRequestInput!) {
   generateAnalyticsInsight(generateInsightRequest: $generateInsightRequest) {
@@ -1854,6 +2195,8 @@ mutation generateAnalyticsInsight($generateInsightRequest: GenerateInsightReques
 
 ### `getAnalyticsInsight` — Fetch a Generated Insight
 
+*Registered document as of 2026-12-09 (from the public bundle). Variables: `$showUri: ShowUri!`, `$insightId: String!`.*
+
 ```graphql
 query getAnalyticsInsight($showUri: ShowUri!, $insightId: String!) {
   showByShowUri(getShowByShowUriRequest: {showUri: $showUri}) {
@@ -1869,13 +2212,11 @@ query getAnalyticsInsight($showUri: ShowUri!, $insightId: String!) {
 
 ### `submitAnalyticsInsightFeedback` — Thumbs Up/Down Feedback
 
+*Registered document as of 2026-12-09 (from the public bundle). Variables: `$submitAnalyticsInsightFeedbackRequest: SubmitAnalyticsInsightFeedbackRequestInput!`.*
+
 ```graphql
-mutation submitAnalyticsInsightFeedback(
-  $submitAnalyticsInsightFeedbackRequest: SubmitAnalyticsInsightFeedbackRequestInput!
-) {
-  submitAnalyticsInsightFeedback(
-    submitAnalyticsInsightFeedbackRequest: $submitAnalyticsInsightFeedbackRequest
-  ) {
+mutation submitAnalyticsInsightFeedback($submitAnalyticsInsightFeedbackRequest: SubmitAnalyticsInsightFeedbackRequestInput!) {
+  submitAnalyticsInsightFeedback(submitAnalyticsInsightFeedbackRequest: $submitAnalyticsInsightFeedbackRequest) {
     feedbackId
   }
 }
@@ -1937,27 +2278,44 @@ mutation submitAnalyticsInsightFeedback(
 
 | Feature | Status |
 |---------|--------|
-| Transcript editing | Could not be captured. The test account showed "transcript feature unavailable" — likely requires a paid plan or specific eligibility |
-| Chapter create / update / delete mutations | Could not be captured. The test show had too few or too short episodes to unlock chapters |
+| Ad-hoc queries and introspection | Rejected since October 2026 — see [Request Format](#request-format). Only fields selected by a registered document are reachable |
+| `SHOW_IMPRESSIONS_FUNNEL` (Reached / Interested / Consumed) | No registered document requests it any more — not retrievable |
+| Transcript editing | Never captured from live traffic (the test account showed "transcript feature unavailable"). The dashboard bundle registers `getEpisodeTranscript`, `updateEpisodeTranscriptKnownKeywords` and the transcript opt-in mutations; none has been executed |
+| Chapter create / update / delete | Never captured from live traffic (test show ineligible). The dashboard bundle registers `updateEpisodeChapters($episodeUri, $chapters: [ChapterInput!]!)`; not executed |
+| Mutations in general | Everything marked "not executed" is known by name and variables only. Test on a disposable show first |
 
 ---
 
-## showsForUser — List All Shows for Authenticated User
+## getShowsForUser — List All Shows for the Authenticated User
 
-**Verified: 2026-06-21**
+*Field verified with a raw query on 2026-06-21; registered operation names
+confirmed in the bundles on 2026-12-09.*
 
 Returns all shows managed by the currently authenticated user. Useful for
-resolving show IDs without navigating the S4C dashboard.
+resolving show IDs without navigating the S4C dashboard. Two registered
+documents select the top-level `showsForUser` field:
+
+| Operation | Bundle | Filter | Fields returned |
+|-----------|--------|--------|-----------------|
+| `getShowsForUser` | analytics, interactivity | `showFilter: ALL` | `name`, `uri`, `authorName`, `description`, `hostingProvider`, `category` |
+| `WebGetUserShows` | dashboard | `showFilter: HOSTED_ONLY` | `name`, `uri`, `stationId` (hosted shows), `permissionsV2`, `coverArt` |
+
+Neither takes variables. `WebGetUserShows` is the convenient one if you also
+need the numeric `stationId` for the REST API.
+
+The registered `getShowsForUser` document:
 
 ```graphql
-query {
-  showsForUser {
+query getShowsForUser {
+  showsForUser(getShowsForUserRequest: {showFilter: ALL}) {
     shows {
+      __typename
+      authorName
       name
+      description
+      hostingProvider
+      category
       uri
-    }
-    pagination {
-      # additional pagination fields available
     }
   }
 }
@@ -1971,8 +2329,8 @@ query {
     "showsForUser": {
       "shows": [
         {
-          "name": "ぼくらの戦略論",
-          "uri": "spotify:show:5vXOMdLUviA9dGrWXy79cF"
+          "name": "Your Podcast Title",
+          "uri": "spotify:show:YOUR_SHOW_ID"
         }
       ]
     }
@@ -1980,24 +2338,13 @@ query {
 }
 ```
 
-The show ID (for use in `--show-id` CLI argument or other API calls) is
-the last segment of the `uri` field: `spotify:show:<SHOW_ID>`.
+The show ID is the last segment of the `uri` field: `spotify:show:<SHOW_ID>`.
 
 ### Python example
 
 ```python
-import requests
-
-headers = {
-    "Authorization": f"Bearer {bearer}",
-    "Content-Type": "application/json",
-}
-res = requests.post(
-    "https://creators-graph.spotify.com/v2/graph-pq",
-    headers=headers,
-    json={"query": "{ showsForUser { shows { name uri } } }"},
-)
-shows = res.json()["data"]["showsForUser"]["shows"]
+# `graphql()` and the `analytics` hash map are defined under Request Format
+shows = graphql(bearer, analytics, "getShowsForUser", {})["showsForUser"]["shows"]
 for show in shows:
     show_id = show["uri"].split(":")[-1]
     print(show_id, show["name"])
@@ -2005,9 +2352,10 @@ for show in shows:
 
 ### Notes
 
-- Returns up to 65+ shows in a single call (no pagination needed in practice).
-- The `Show` type exposes many fields beyond `name` and `uri` — see schema
-  introspection via `__type(name: "Show")` for the full field list.
-- The `anchor.fm REST` endpoint `GET /v3/stations/status` covers the same
-  use-case but returns 403 with the SpotifyConnector Bearer token. Use this
-  GraphQL query instead.
+- In June 2026 the raw query returned 65+ shows in a single call (no
+  pagination needed in practice).
+- The `Show` type exposes many more fields, but only the ones a registered
+  document selects can be fetched now.
+- The anchor.fm REST endpoint `GET /v3/stations/status` covers the same
+  use-case but returned 403 with the `spotifyconnector` Bearer token
+  (June 2026). Use this GraphQL operation instead.

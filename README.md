@@ -3,7 +3,7 @@
 > **⚠️ Unofficial API — Use at your own risk.**
 > These APIs are reverse-engineered, undocumented, and may change or break without notice. Not affiliated with Spotify.
 
-Unofficial API reference for **Spotify for Creators** (formerly Anchor.fm), discovered through browser traffic analysis.
+Unofficial API reference for **Spotify for Creators** (formerly Anchor.fm), discovered through browser traffic analysis, public JavaScript bundle analysis, and production use.
 
 📖 **[Read the full documentation →](https://higuchiki.github.io/spotify-for-creators-api/)**
 (Available in English and 日本語)
@@ -14,10 +14,13 @@ Unofficial API reference for **Spotify for Creators** (formerly Anchor.fm), disc
 
 | API | Purpose |
 |-----|---------|
-| `api-v5.anchor.fm` REST | Episode CRUD (incl. delete), show metadata, audio/video upload, scheduling, distribution, monetisation |
-| `creators-graph.spotify.com` GraphQL | Analytics (~50 queries: overview, engagement, retention, audience growth / core fans, benchmarks, discovery funnel, segmented audience, AI insights), comments, transcripts, chapters |
+| `api-v5.anchor.fm` REST | Episode CRUD (incl. delete), show metadata, audio/video upload, replacing audio on a published episode, scheduling, distribution, monetisation |
+| `creators-graph.spotify.com` GraphQL | Persisted-query request format and hash extraction; analytics (overview, engagement, retention, benchmarks, discovery funnel, segmented audience, AI insights), comments, polls. A generated catalogue lists all 245 registered operations |
 | `spotifyconnector` | Bearer token retrieval from the `sp_dc` cookie |
-| Browser automation | Playwright recipes for UI-only operations |
+| Browser automation | Playwright recipes for the Episode Wizard |
+| `tools/s4c_pq.py` | Extracts the registered GraphQL documents and hashes from the public web-app bundles (no login) |
+
+> **🚨 API change (October 2026):** the GraphQL endpoint now accepts **persisted queries only** — raw query strings and introspection are rejected. See [GraphQL API → Request Format](https://higuchiki.github.io/spotify-for-creators-api/graphql/#request-format).
 
 > **📢 Platform change (2026-06-11):** Spotify redefined **Plays** as *30+ seconds listened = 1 play* (aligning with the AMP industry standard). The S4C dashboard headline metric switched from **Streams + Downloads** to **Plays + Downloads** across all platforms; the old metric remains available for reference only. New Engagement tab, benchmarks, and audience segments shipped alongside. Metric semantics documented before this date may reflect the old definitions — see the [Changelog](https://higuchiki.github.io/spotify-for-creators-api/changelog/).
 
@@ -52,21 +55,24 @@ See [Authentication](https://higuchiki.github.io/spotify-for-creators-api/auth/)
 
 ## Research methodology
 
-Endpoints were discovered through three complementary methods:
+Endpoints were discovered through four complementary methods:
 
 1. **Browser traffic capture** — JavaScript `fetch` / `XHR` interceptors injected via DevTools while navigating and performing live operations on the S4C web app (initial research, 2026-05-25 to 2026-05-26)
-2. **GraphQL schema introspection + live queries** against a production show (2026-06-11 to 2026-06-12)
-3. **JavaScript bundle AST analysis** — GraphQL operation ASTs extracted from the S4C analytics microfrontend bundle (2026-06-12)
+2. **GraphQL schema introspection + live queries** against a production show (2026-06-11 to 2026-07-27; no longer possible since October 2026)
+3. **JavaScript bundle AST analysis** — registered GraphQL documents and hashes extracted from the three public web-app bundles (2026-06-12, 2026-11-09, 2026-12-09)
+4. **Production use** — corrections found while running the author's own publishing and reporting scripts
 
 Initial research: **2026-05-25 to 2026-05-26**
-Last research: **2026-06-12**
+Last research: **2026-12-09**
 
 ## Local docs development
 
 ```bash
-pip install mkdocs-material mkdocs-static-i18n
+pip install "mkdocs-material==9.7.6" mkdocs-static-i18n babel
 mkdocs serve
 ```
+
+Regenerate the operation catalogue tables with `python tools/s4c_pq.py catalogue`.
 
 ## Contact
 

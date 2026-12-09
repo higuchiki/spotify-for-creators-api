@@ -1,5 +1,96 @@
 # 更新履歴
 
+## 2026年12月9日 — Persisted Query、操作一覧、アップロードと状態判定の訂正
+
+**調査方法：** 2026年8月〜12月に著者の運用スクリプトで観測した変更と、2026-12-09 に行った
+3つの公開 Web アプリバンドルの再抽出。2026-12-09 より前の日付が付いた記述は、その日に
+観測したもので、今回の更新では再実行していない。とくに **2026-12-09 には認証付きの
+API 呼び出しを一切行っていない**。
+
+### GraphQL — 破壊的変更
+
+- **Persisted Query が必須になった**（2026-09-28〜2026-10-01 の間）。生のクエリ文字列は
+  `PersistedQueryIdMissing`、自分で計算したハッシュは `PersistedQueryNotFound`、
+  `"query": ""` + 拡張指定は HTTP 400 を返す。通るのは `operationName` + 登録済みの
+  `sha256Hash` だけ（2026-11-09 に解決）。イントロスペクションと任意の入れ子クエリは
+  使えなくなった。下記 2026-06-11 の記述はこれで置き換わる。
+- **ハッシュは公開 JavaScript バンドルにある**（ログイン不要）：analytics・interactivity・
+  dashboard の3本。リクエスト形式・抽出手順・`tools/s4c_pq.py` をリポジトリに追加した。
+- **新ページ：[操作一覧](operations.md)** — 登録済み 245 操作（query 185・mutation 60）と
+  変数を掲載（2026-12-09 時点）。
+- エンゲージメント／ベンチマーク／ディスカバリー／セグメント別オーディエンス／概要／
+  AI インサイトの各節にあった6月時点の再構成を、**現在登録されているドキュメント**に
+  置き換えた。呼ぶ前に変数を確認すること。たとえば `getEngagementStats` と
+  `getEngagementStatsNRT` は `$hasComments` が必須、`getPerformanceStats` /
+  `getPerformanceStatsNRT` は `$includeOffPlatform` が必須。
+- **登録から外れた操作：** `getAudienceGrowthTimeSeries`、
+  `getAudienceGrowthMetricSummary`、`getAudienceGrowthInsights`、
+  `getShowSegmentedAudienceTimeSeries`（`getShowSegmentedAudience` を使う）、
+  `getShowAudienceAllPlatformsStats`、`getShowAudienceAllPlatformsGeoStats`、
+  `getShowAudienceDemographicsStats`、`getShowAudienceDiscoveryStats`、
+  `getShowOnSpotifyStats`、`getShowOnSpotifyStatsNRT`。
+- **指標名の変更**（2026-11-09、どちらの名前でも値は同じ）：
+  `*_PLAYS_AND_DOWNLOADS` → `*_PLAYS_AND_OFF_PLATFORM_DOWNLOADS`、
+  `EPISODE_ALL_PLATFORMS_LISTENERS` →
+  `EPISODE_PLAYS_AND_OFF_PLATFORM_DOWNLOADS_AUDIENCE`。
+  `SHOW_ALL_PLATFORMS_LISTENERS` は enum から削除された。
+  `SHOW_IMPRESSIONS_FUNNEL` は、登録済みのどのドキュメントからも要求されなくなった。
+- **コメント：** `getCommentsAcrossEpisodes`（番組横断でコメントを読む、登録済みの方法）と、
+  公開日取得用の `getEpisodesForShow` を文書化。`unblockUserForShow` と
+  `createTopLevelComment` の存在を確認。interactivity のその他の操作も一覧化。
+  変数の型を訂正（`CommentUri`・`EpisodeUri`、投票の日付は `Long`）。
+- `showsForUser` の節を **`getShowsForUser`** に改名し、登録済みの操作
+  （`getShowsForUser`・`WebGetUserShows`）に合わせて書き直した。サンプルレスポンスから
+  実在の番組名と ID を除去。
+- チャプターとトランスクリプトの mutation が、dashboard バンドルから名前で分かるように
+  なった（未実行）。
+
+### REST
+
+- **誤っていたサンプルのタイムスタンプを修正。** `1748732400` は 2025 年の値で、
+  2026-05-31T21:00:00Z の正しい値は `1780261200`。cURL サンプルでは ISO 文字列も
+  1日ずれていた。
+- **状態判定表に *Overdue* を追加**し、`isDraft` は判定に使えないと明記
+  （予約中のエピソードでも `true`。2026-11-08 確認）。予約すると `isPublished` が
+  `true` になるという記述を訂正。
+- `/overview` の項目を追加：`publishOnUnixTimestamp`・`isDraft`・`totalDuration`・
+  `episodeAudios`。「下書きは 403」という警告は範囲を狭めた — 2026年11月の空の下書きでは
+  成り立たなかった。
+- 1-L のサンプル：`userId` のプレースホルダーを訂正（`YOUR_USER_ID`）。
+- 1-T：オブジェクト全体を送り直すこと。`podcastDescription` はプレーンテキスト。
+- 1-X：`episodePage` を文書化（予約中のエピソードと下書きを、ページング付きで一覧）。
+  1-Y：`/v3/stations/status` はスクリプト用トークンでは 403。
+- **アップロードの流れ：** ファイル名は ASCII で安全な文字だけにする（違反は HTTP 400）。
+  PUT には `Content-Length` と分割したタイムアウトを付ける。S3 音声の `process_upload` の
+  ボディは `fileKey` + `isMultipartUpload: false`。ポーリングのレスポンスには
+  もう1つの形がある（`request.state`・`isAnchorFormatFileReady`）。
+- **新しい節：** *失敗したアップロードからの復旧*、*公開済みエピソードの音源差し替え*
+  （6-A〜6-D だけを実行）。RSS enclosure の CloudFront `ETag` で配信中のファイルを
+  確かめる方法を含む。
+
+### ブラウザ自動化
+
+- ページの前提を訂正：アップロード API は実在する（6月から REST に記載）。Playwright が
+  必要なのは、公開済みエピソードの日付を付け替えるときだけ。
+- **矛盾していた `1970-01-01` のトラブルシュートの行を修正** — 原因は秒とミリ秒の違いでは
+  なく、ISO 文字列を `publishOn` として送ったこと。
+- 追加：クリックを妨げる Braze のお知らせモーダル（2026-11-11）と、init スクリプトでの
+  除去方法、`locale="en-US"` の固定、下書き再開の URL。
+- 「htmlDescription」を実際のフィールド名 `description` に訂正。
+
+### レシピ
+
+- レシピ3・4を Persisted Query 方式に書き直した（旧版は `"query": ""` を送っていた）。
+  レシピ3はページングに対応。レシピ5（登録済み操作の一覧）を追加。
+- メディアアップロードのレシピを、訂正後の流れに合わせた。
+
+### 全ページ
+
+- 「最終調査日」を更新し、確からしさの表記の読み方についての注記を追加。英語版と日本語版を
+  再び同期した。
+
+---
+
 ## 2026年10月17日 — `sp_key` クッキーが不要に
 
 **調査方法：** クッキー失効後の再認証と、その後の比較テスト。
@@ -101,7 +192,8 @@
 - **`getEngagementStatsNRT`** — 期間合計に `periodOverPeriodPercentageDiff` 付き
   （ダッシュボードの `+36.6%` / `+7.4%` バッジの値）
 - **`getShowRetention`** — `SHOW_RETENTION` / `AGGREGATION_TYPE_WEEKLY` による
-  週次リテンション率時系列（`RatioValueFloat` —例：`0.537` = 53.7%）
+  週次リテンション率時系列（`SHOW_RETENTION` / `AGGREGATION_TYPE_WEEKLY` →
+  `TimeSeriesValue<RatioValueFloat>` — 例：`0.537` = 53.7%）
 - **`getEpisodeCompletionRates`** — 最新10エピソードの完全再生率（`EPISODE_AVERAGE_COMPLETION_RATE` /
   `WINDOW_FIRST_SEVEN_DAYS` → `PercentageValueFloat`）
 - **`getEpisodeTimeSeriesByMetric`** — 単一エピソードの任意メトリクス時系列（
@@ -117,13 +209,13 @@
 
 **ベンチマーク：**
 - **`getBenchmarkTotal`** / **`getBenchmarkTimeSeries`** — 類似ショーとの
-  パーセンタイル比較（20/40/50/60/80）
+  パーセンタイル比較（20/40/50/60/80）。`SHOW_BENCHMARK_EPISODE` と `benchmarkParams` を使う
 - `BenchmarkMetricType` enum（13値）と `BenchmarkEpisodePool` enum
   （`ALL_EPISODES`、`LAST_10_EPISODES`）を文書化
 
 **概要タブ：**
 - **`getShowStreamsAndDownloadsDaily`** — 全プラットフォーム時系列（`$aggregationType` 変数で日次/週次/月次切り替え可能）
-- **`getShowTopEpisodesByMetric`** — 任意 `EpisodeAnalyticsMetricType` でエピソードランキング
+- **`getShowTopEpisodesByMetric`** — 任意 `EpisodeAnalyticsMetricType` でエピソードランキング（エピソード側の `analyticsBatch` 経由）
 - **`getShowTopEpisodesByImpressions`** — ソース別内訳付きインプレッションランキング（新 enum `TOP_EPISODES_BY_IMPRESSIONS_FACETED`）
 - **`getShowStreams`** / **`getShowStreamsNRT`** — Spotify 専用ストリーム日次/合計
 - **`getShowAllPlatformsStats`** / **`getShowAllPlatformsStatsNRT`** — 全期間全プラットフォーム合計
@@ -152,7 +244,10 @@
   `SHOW_IMPRESSIONS_FACETED`、`SHOW_STREAMS_FACETED`、`SHOW_FOLLOWER_GROWTH`
 - `EpisodeAnalyticsMetricType`：`EPISODE_AVERAGE_COMPLETION_RATE`、
   `EPISODE_AVERAGE_CONSUMPTION_TIME`、`EPISODE_CONSUMPTION`、
-  `EPISODE_AUDIENCE_SIZE`、`EPISODE_IMPRESSIONS`（＋8値）
+  `EPISODE_AUDIENCE_SIZE`、`EPISODE_IMPRESSIONS`、`EPISODE_IMPRESSIONS_FACETED`、
+  `EPISODE_IMPRESSIONS_FUNNEL`、`EPISODE_IMPRESSIONS_TO_PLAYS_RATE`、
+  `EPISODE_DISCOVERY_FUNNEL`、`EPISODE_PLAYS_FACETED`、`EPISODE_STREAMS_FACETED`、
+  `EPISODE_RETENTION`、`EPISODE_SPOTIFY_PLAYS_BY_COUNTRY`
 - `AnalyticsWindow`：`WINDOW_FIRST_SEVEN_DAYS`、`WINDOW_FIRST_THIRTY_DAYS`、
   `WINDOW_FIRST_SIXTY_DAYS`、`WINDOW_LAST_SIXTY_DAYS`、`WINDOW_SINCE_PUBLISHED`、
   `WINDOW_UNSPECIFIED`
@@ -183,8 +278,8 @@
 
 - **`SHOW_SEGMENTED_AUDIENCE`** — `SegmentedAudienceValue`（`totalAudience` / `newAudience` /
   `returningAudience`）を返す新メトリクス。`AGGREGATION_TYPE_TOTAL` および
-  `AGGREGATION_TYPE_DAILY` の両方で動作確認済み。日次モードでは各 point の value が
-  `SegmentedAudienceValue` に解決される（インラインフラグメント必須）。
+  `AGGREGATION_TYPE_DAILY` の両方で動作確認済み。日次モードは
+  `TimeSeriesValue` を返し、各 point に `SegmentedAudienceValue` がインラインで入る。
 - **重要な指標セマンティクス — `newAudience` と `returningAudience` の非対称性：**
   `newAudience` は期間ユニーク（日次合計 = 期間合計）。
   `returningAudience` はリスナーが聴いた日ごとにカウント（日次合計 >> 期間合計 — 90日窓で約9倍の例も）。
@@ -199,7 +294,7 @@
   `sponsorshipAnalytics`、`listSponsorships`（スポンサーシップ）、
   `analyticsInsight`、`getEpisodeInsights`（AI インサイト）。
 
-詳細は [GraphQL API → 新メトリクス（2026年5月ダッシュボード刷新で追加）](graphql.ja.md) を参照。
+詳細は [GraphQL API → アナリティクス Query](graphql.md#analytics-queries-verified) を参照。
 
 ## 2026年6月11日 — プラットフォーム変更：再生数（Plays）の定義変更（30秒 / AMP標準）
 
@@ -207,8 +302,8 @@
 Spotify 側のプラットフォーム変更。**
 
 - Spotify が **Plays（再生数）** の定義を「**30秒以上の視聴 = 1再生**」に変更
-  （AMP（Audience Measurement Principles）業界標準準拠）。従来は再生開始時点で
-  1再生とカウントされていた。
+  （AMP（Alliance for Measurement in Podcasting）の Podcast Plays 定義に準拠）。従来は再生開始時点で
+  1再生とカウントされていた。出典：Spotify Newsroom [2026-06-11](https://newsroom.spotify.com/2026-06-11/spotify-for-creators-tools-plays-analytics-updates/)。
 - S4C ダッシュボードの全プラットフォーム看板指標が **Streams + Downloads** から
   **Plays + Downloads** に交代。旧 Streams + Downloads は引き続き取得可能だが
   「参照用」に降格。
@@ -225,13 +320,14 @@ Spotify 側のプラットフォーム変更。**
 **調査方法**: スキーマイントロスペクション + 本番ショーへの実 GraphQL クエリ
 
 - **`/v2/graph-pq` が完全な GraphQL クエリ文字列を受け付けることを確認** — Persisted Query は必須ではなく、イントロスペクションも有効
+  *（2026年10月以降は成り立たない — 2026-12-09 の項を参照）*
 - アナリティクスデータの実際のアクセス経路を発見：ブラウザ観測のオペレーション名（`getShowAudienceAllPlatformsStats` 等）はトップレベル Query フィールドには**存在せず**、`showByShowUri → Show.analytics(getShowAnalyticsRequest)` / `episodeByUri → Episode.analytics(getEpisodePlayCountRequest)` のネスト構造でアクセスする
 - `ShowAnalyticsMetricType` / `EpisodeAnalyticsMetricType` / `AggregationType` / `AnalyticsWindow` の enum を実測セマンティクス付きで文書化
 - **重要発見 — metric 名は誤解を招く**：`SHOW_PLAYS` は Spotify 単体。ダッシュボード「すべてのプラットフォーム」に対応する全プラットフォーム値は `*_AND_DOWNLOADS` 系
 - `SHOW_STREAMS_AND_DOWNLOADS` = 全エピソードの `EPISODE_STREAMS_AND_DOWNLOADS` 合算（誤差 <0.01%）を実証 — エピソードループは1コールで置き換え可能
 - 日次/週次/月次の時系列・ウィンドウ指定・`ShowUri` / `EpisodeUri` スカラー・引数なし `analyticsStarts { startsCount }`（Spotify 単体 starts）を文書化
 
-詳細は [GraphQL API → アナリティクス Query（実測確定）](graphql.ja.md) を参照。
+詳細は [GraphQL API → アナリティクス Query（実測確定）](graphql.md#analytics-queries-verified) を参照。
 
 ## 2026年5月25日〜26日 — 初回調査
 
@@ -319,10 +415,10 @@ Spotify 側のプラットフォーム変更。**
 
 ---
 
-## エンドポイント数サマリー（2026-06-12 時点）
+## カバレッジ サマリー（2026-12-09 時点）
 
 | カテゴリ | 件数 |
 |---------|------|
-| anchor.fm REST エンドポイント（1-A 〜 1-Z） | 26（1-V・1-W・6-A〜6-D のサブエンドポイント含む） |
-| GraphQL query | 約50 |
-| GraphQL mutation | 約15 |
+| anchor.fm REST の節 | 1-A 〜 1-Z の26節＋メディアアップロードの流れ（6-A〜6-D）。複数のエンドポイントをまとめた節もある |
+| 公開バンドルに登録されている GraphQL 操作 | 245（query 185・mutation 60） — すべて[操作一覧](operations.md)に掲載 |
+| 詳しく解説している GraphQL 操作 | 約60（[GraphQL API](graphql.md) ページ） |

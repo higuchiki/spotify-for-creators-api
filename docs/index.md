@@ -11,7 +11,15 @@ This site documents the internal HTTP and GraphQL APIs powering
 discovered through browser traffic analysis, GraphQL schema introspection,
 and JavaScript bundle AST analysis.
 
-**Last research: 2026-06-12**
+**Last research: 2026-12-09** · [Changelog](changelog.md)
+
+!!! danger "API change (October 2026): GraphQL now requires persisted queries"
+    Since about 2026-10-01 the GraphQL endpoint rejects raw query strings and
+    schema introspection. Only operations registered by the official web app
+    can be called, identified by `operationName` + `sha256Hash`. The hashes
+    are published in the web app's public JavaScript bundles — see
+    [GraphQL API → Request Format](graphql.md#request-format). The REST API
+    is unaffected.
 
 !!! info "Platform change (2026-06-11): Plays redefined"
     On 2026-06-11 Spotify redefined **Plays** as *30+ seconds listened = 1 play*,
@@ -38,8 +46,9 @@ Spotify for Creators (creators.spotify.com)
          │       ← Still active post-Anchor acquisition. Callable with Python + requests.
          │
          ├─ GraphQL API  (creators-graph.spotify.com/v2/graph-pq)
-         │    └─ Analytics, comments, transcripts, chapters, etc.
+         │    └─ Analytics, comments, polls, transcripts, chapters, etc.
          │       ← New features are migrating here.
+         │       ← Persisted queries only (since Oct 2026).
          │
          ├─ Next.js Data API  (creators.spotify.com/interactivity/_next/data/)
          │    └─ SSR data fetch for the comments page
@@ -53,7 +62,10 @@ Spotify for Creators (creators.spotify.com)
 | Goal | Use |
 |------|-----|
 | Read/write episode title, description, or publish date | anchor.fm REST API |
-| Fetch analytics, comments, or transcripts | GraphQL API |
+| Create an episode, upload or replace audio/video, schedule it | anchor.fm REST API |
+| List episodes including scheduled ones | anchor.fm REST API (`episodePage`) |
+| Fetch analytics or comments, moderate comments, manage polls | GraphQL API (persisted queries) |
+| Change the publish date of an already-published episode | Browser automation |
 | Obtain a Bearer token | `spotifyconnector` library |
 
 ---
@@ -94,28 +106,52 @@ See [Authentication](auth.md) for how to obtain `sp_dc` and a Bearer token.
 | Page | Contents |
 |------|---------|
 | [Authentication](auth.md) | Obtaining the `sp_dc` cookie and Bearer tokens |
-| [REST API](rest-api.md) | All anchor.fm REST endpoints (1-A through 1-Z, including episode delete) |
-| [GraphQL API](graphql.md) | All GraphQL queries and mutations — analytics (overview / engagement / retention / audience growth / benchmarks / discovery funnel / AI insights), comments, transcripts, chapters |
+| [REST API](rest-api.md) | All anchor.fm REST endpoints (1-A through 1-Z, including episode delete), media upload (6-A to 6-D), recovering from a failed upload, replacing the audio of a published episode |
+| [GraphQL API](graphql.md) | The persisted-query request format and where to get hashes; analytics (overview / engagement / retention / benchmarks / discovery funnel / AI insights), comments, polls |
+| [Operation Catalogue](operations.md) | All 245 registered GraphQL operations with their variables, generated from the public bundles |
 | [Recipes](recipes.md) | End-to-end Python implementation examples |
-| [Browser Automation](browser-automation.md) | Playwright recipes for UI-only operations |
+| [Browser Automation](browser-automation.md) | Playwright recipes for the Episode Wizard |
 | [Changelog](changelog.md) | Research dates and update history |
 
 ---
 
 ## Research Methodology
 
-Endpoints were discovered through three complementary methods:
+Endpoints were discovered through four complementary methods:
 
 - **Browser traffic capture** — injecting JavaScript `fetch` and `XHR` interceptors
   via DevTools, capturing live traffic, and performing real operations
   (episode create, update, delete, comment approve/delete/reply, pin, block)
   on a test show to capture mutation payloads
 - **GraphQL schema introspection + live queries** against a production show
-- **JavaScript bundle AST analysis** — extracting GraphQL operation ASTs from the
-  S4C analytics microfrontend bundle
+  (possible until September 2026; the endpoint no longer allows either)
+- **JavaScript bundle AST analysis** — extracting the registered GraphQL
+  documents and their hashes from the three public web-app bundles
+  (analytics, interactivity, dashboard). This is now the only way to learn
+  what the GraphQL API offers, and it needs no login
+- **Production use** — the upload, scheduling, audio-replacement and
+  analytics routes documented here run in the author's own publishing and
+  reporting scripts, which is where most of the corrections since June 2026
+  come from
 
 Initial research: **2026-05-25 to 2026-05-26** /
-Last research: **2026-06-12** (see [Changelog](changelog.md))
+Last research: **2026-12-09** (see [Changelog](changelog.md))
+
+### How confident is each statement?
+
+Pages mark claims with the date they were observed. As a rule of thumb:
+
+| Marking | Meaning |
+|---------|---------|
+| "verified" / "measured" + date, or "confirmed" with a live source named | Observed in a live API response or browser session on that date |
+| "confirmed in the bundle" / "registered" + date | Present in a public JavaScript bundle on that date — proof that the operation exists, not that it was run |
+| "from the bundle", "not executed" | Known by name and variables only; the authors have not run it |
+| "inferred" | A guess from naming or symmetry |
+
+Observations dated May–July 2026 come from the original research sessions
+and were not repeated for later updates unless a page says so.
+
+Anything older than a few months may have changed — these are private APIs.
 
 ---
 

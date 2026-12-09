@@ -98,25 +98,40 @@ Returns the current metadata for an episode.
 | `title` | string | Episode title |
 | `description` | string | Description HTML |
 | `isPublished` | boolean | Whether the episode is published |
-| `publishOn` | string \| null | Scheduled publish time (UTC ISO 8601). Present only for scheduled episodes |
+| `publishOn` | string \| null | Publish time (UTC ISO 8601). Absent/null for a draft with no schedule |
+| `publishOnUnixTimestamp` | integer \| null | The same instant as Unix seconds — the reliable field for checking what a write actually stored |
+| `isDraft` | boolean | **Do not use for state detection** — it is `true` for scheduled episodes too (see below) |
+| `totalDuration` | integer | Audio length in **milliseconds**; `0` when no media is attached. The authoritative duration after an upload or audio replacement |
+| `episodeAudios` | array | Attached media; `episodeAudios[0].duration` equals `totalDuration` and `episodeAudios[0].modified` changes when the audio is replaced |
 | `userId` | integer | Account user ID — required for update calls |
 | `podcastEpisodeType` | string | `"full"` / `"trailer"` / `"bonus"` |
 | `podcastEpisodeIsExplicit` | boolean | Explicit content flag |
 
 ### Episode state matrix
 
-| `isPublished` | `publishOn` | State |
-|--------------|-------------|-------|
-| `false` | present | Scheduled |
-| `true` | — | Published |
-| `false` | absent | Draft |
+Decide the state from `isPublished` and the publish time only
+(confirmed on a production show, 2026-11-08):
 
-!!! warning "Draft episodes return 403"
-    Calling this endpoint on a draft episode (`isPublished: false`, no
-    `publishOn`) returns **HTTP 403 Forbidden** — even in a live browser
-    session. The S4C UI fetches draft data via GraphQL instead. If you need
-    to update a draft episode's metadata, keep the original values in memory
-    before calling the update endpoint.
+| `isPublished` | `publishOnUnixTimestamp` | State |
+|--------------|--------------------------|-------|
+| `true` | any | **Published** |
+| `false` | in the future | **Scheduled** |
+| `false` | in the past | **Overdue** — the scheduled time passed but the episode is not live; needs a manual look |
+| `false` | absent | **Draft** (no schedule) |
+
+!!! warning "`isDraft` is not a state flag"
+    A scheduled episode returns `isPublished: false` **and** `isDraft: true`
+    while the S4C UI shows it as *Scheduled*. `isDraft` is therefore `true`
+    for both drafts and scheduled episodes — ignore it.
+
+!!! note "Drafts and HTTP 403"
+    In May 2026 this endpoint returned **HTTP 403 Forbidden** for a draft on
+    our test show (even from a live browser session; the S4C UI loaded draft
+    data through GraphQL). This is not universal: in November 2026 the same
+    call on an empty draft created through 1-S returned 200 on a production
+    show. Handle 403 as "possible for drafts" rather than relying on either
+    behaviour, and use the episode list (1-X `episodePage`) if you only need
+    to find drafts and scheduled episodes.
 
 === "Python"
     ```python
@@ -156,10 +171,12 @@ type, explicit flag, and scheduled publish time in a single call.
   "episodeType": "full",
   "isPublished": false,
   "podcastEpisodeIsExplicit": false,
-  "publishOn": 1748732400,
-  "wizardDraftedToPublishOn": "2026-06-01T21:00:00.000Z"
+  "publishOn": 1780261200,
+  "wizardDraftedToPublishOn": "2026-05-31T21:00:00.000Z"
 }
 ```
+
+(`1780261200` = `2026-05-31T21:00:00Z` = 2026-06-01 06:00 JST.)
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
@@ -170,7 +187,12 @@ type, explicit flag, and scheduled publish time in a single call.
 | `isPublished` | boolean | Yes | Pass the current value from `/overview` to preserve state |
 | `podcastEpisodeIsExplicit` | boolean | Yes | Same as above |
 | `publishOn` | integer | No | **Unix timestamp (seconds).** Required when scheduling. See warning below |
-| `wizardDraftedToPublishOn` | string | No | UTC ISO 8601. Must match `publishOn` in wall-clock time |
+| `wizardDraftedToPublishOn` | string | No | UTC ISO 8601 string for the **same instant** as `publishOn` |
+
+!!! warning "Send every field, every time"
+    This is not a partial update. Read the current values from `/overview`
+    first, change only what you mean to change, and send the full set back —
+    a field you leave out may be blanked.
 
 ### Response
 
@@ -186,9 +208,10 @@ HTTP 200 on success:
 ```
 
 !!! warning "Scheduling behaviour"
-    Sending `isPublished: false` together with a `publishOn` value causes
-    the server to automatically treat it as `isPublished: true` (scheduled
-    for future publication). This is the correct way to schedule an episode.
+    Sending `isPublished: false` together with a future `publishOn` schedules
+    the episode. `/overview` keeps returning `isPublished: false` (and
+    `isDraft: true`) until the publish time arrives; the S4C UI shows the
+    episode as *Scheduled*. This is the correct way to schedule an episode.
 
 !!! warning "Published episodes lock publishOn"
     Once an episode is published (`isPublished: true`), you cannot change
@@ -209,7 +232,7 @@ HTTP 200 on success:
     JST = timezone(timedelta(hours=9))
     publish_jst = datetime(2026, 6, 1, 6, 0, 0, tzinfo=JST)
     pub_utc = publish_jst.astimezone(timezone.utc)
-    publish_on_unix = int(pub_utc.timestamp())                    # → 1748732400
+    publish_on_unix = int(pub_utc.timestamp())                    # → 1780261200
     publish_on_iso  = pub_utc.strftime("%Y-%m-%dT%H:%M:%S.000Z") # → "2026-05-31T21:00:00.000Z"
     ```
 
@@ -240,7 +263,7 @@ HTTP 200 on success:
       -H "Content-Type: application/json" \
       -H "Origin: https://creators.spotify.com" \
       -H "Referer: https://creators.spotify.com/" \
-      -d '{"userId":YOUR_USER_ID,"title":"New title","description":"<p>Desc</p>","episodeType":"full","isPublished":false,"podcastEpisodeIsExplicit":false,"publishOn":1748732400,"wizardDraftedToPublishOn":"2026-06-01T21:00:00.000Z"}' \
+      -d '{"userId":YOUR_USER_ID,"title":"New title","description":"<p>Desc</p>","episodeType":"full","isPublished":false,"podcastEpisodeIsExplicit":false,"publishOn":1780261200,"wizardDraftedToPublishOn":"2026-05-31T21:00:00.000Z"}' \
       "https://api-v5.anchor.fm/v3/episodes/${ANCHOR_ID}/update?isMumsCompatible=true"
     ```
 
@@ -384,7 +407,7 @@ by most other endpoints.
 
 ```json
 {
-  "userId": YOUR_STATION_ID,
+  "userId": YOUR_USER_ID,
   "stationId": YOUR_STATION_ID,
   "webStationId": "112fef78c"
 }
@@ -495,7 +518,7 @@ when saving an episode.
 ```json
 {
   "containsSponsoredContent": false,
-  "publishOn": 1748732022
+  "publishOn": 1780261200
 }
 ```
 
@@ -595,6 +618,18 @@ and explicit flag. Called when the podcast settings page is saved.
 | `podcastEpisodeIsExplicit` | boolean | No | Explicit content flag |
 
 **HTTP 200** returns the updated metadata object.
+
+!!! warning "Resend the whole object"
+    Treat this as a full replace (confirmed in use 2026-08-30): `GET` the
+    current metadata (1-H), change the fields you want, and `POST` everything
+    back. Sending only the changed field risks clearing the others.
+
+!!! note "`podcastDescription` is plain text"
+    The show description is stored and returned as plain text — an existing
+    description containing the literal characters `M&amp;A` came back
+    unchanged, i.e. entities are not decoded and HTML is not interpreted.
+    Do not put `<a>` tags or other markup in it. (The *episode*
+    `description` in 1-C is HTML; the two fields behave differently.)
 
 ---
 
@@ -715,7 +750,41 @@ GET /v3/station/{STATION_ID}/episodes/featured?isMumsCompatible=true
 GET /v3/stations/{STATION_ID}/hostRecommendations?isMumsCompatible=true
 ```
 
-These return "Start Here" featured episode and host recommendation settings.
+The last two return "Start Here" featured episode and host recommendation
+settings.
+
+### `episodePage` — list episodes including scheduled ones
+
+```
+GET /v3/stations/{STATION_ID}/episodePage?orderBy=publishOn&limit=50&isMumsCompatible=true
+```
+
+This is the list behind the S4C episode table. Unlike
+`spotifyconnector`'s `episodes()` — which returns **published** episodes
+only — it also returns **scheduled** episodes (confirmed 2026-10-31) and
+leftover drafts (an empty draft shows up with `title: null`).
+
+| Response field | Description |
+|----------------|-------------|
+| `items[]` | Episodes. Each item includes `episodeId` (the Anchor ID), `title`, `description`, `isPublished`, `publishOnUnixTimestamp`, `duration` (ms) |
+| `next` | Path of the next page (already containing its own query string), or empty on the last page |
+
+```python
+def list_station_episodes(station_id, headers_get, limit=50):
+    items, path = [], f"/v3/stations/{station_id}/episodePage?orderBy=publishOn&limit={limit}"
+    for _ in range(50):                      # hard stop
+        sep = "&" if "?" in path else "?"
+        r = requests.get(f"https://api-v5.anchor.fm{path}{sep}isMumsCompatible=true",
+                         headers=headers_get, timeout=30)
+        r.raise_for_status()
+        data = r.json()
+        items.extend(data.get("items") or [])
+        nxt = data.get("next")
+        if not nxt or nxt == path:
+            break
+        path = nxt
+    return items
+```
 
 ---
 
@@ -729,8 +798,21 @@ GET /v3/onboarding/steps/{STATION_ID}/?userId={USER_ID}&isMumsCompatible=true
 GET /v3/stations/status?isMumsCompatible=true
 ```
 
+!!! note "Path ID of the onboarding endpoints"
+    These are the same two onboarding endpoints as [1-K](#1-k-onboarding-status). The captures recorded the path
+    segment as the user ID in 1-K and as the station ID here; which one the
+    server actually expects (or whether it accepts both) has **not been
+    determined**. The two IDs are different values — see 1-L.
+
 `/v3/stations/status` returns a list of all shows associated with the
-currently authenticated user.
+currently authenticated user in the browser session.
+
+!!! warning
+    With the Bearer token obtained through `spotifyconnector` this endpoint
+    returned **HTTP 403** (June 2026). To list your shows from a script, use
+    the GraphQL operation
+    [`getShowsForUser`](graphql.md#getshowsforuser-list-all-shows-for-the-authenticated-user)
+    instead.
 
 ---
 
@@ -771,6 +853,8 @@ curl -X POST \
   "https://api-v5.anchor.fm/v3/episodes/{ANCHOR_ID}/delete?isMumsCompatible=true" \
   -H "Authorization: Bearer ${BEARER}" \
   -H "Content-Type: application/json" \
+  -H "Origin: https://creators.spotify.com" \
+  -H "Referer: https://creators.spotify.com/" \
   -H "anchor-client-type: web" \
   -H "anchor-api-version: 3.8.3" \
   -d '{}'
@@ -804,9 +888,13 @@ producing `"1970-01-01T00:33:46.000Z"`.
 Always pass `publishOn` as a Unix timestamp integer:
 
 ```python
-publishOn = int(datetime(2026, 6, 1, 21, 0, 0, tzinfo=timezone.utc).timestamp())
-# → 1748732400
+publishOn = int(datetime(2026, 5, 31, 21, 0, 0, tzinfo=timezone.utc).timestamp())
+# → 1780261200
 ```
+
+After any write, read `/overview` back and check `publishOnUnixTimestamp` —
+the server coerces a wrong type without raising an error, so a 200 response
+alone proves nothing.
 
 `wizardDraftedToPublishOn` behaves oppositely — it requires an ISO 8601 string
 and returns HTTP 400 if given an integer. See section 1-C for the full example.
@@ -840,6 +928,15 @@ GET /v3/episodes/{ANCHOR_ID}/upload/signedUrl?filename={FILENAME}&type={MIME_TYP
 | `filename` | `episode.mp4` | File name to upload |
 | `type` | `video/mp4` | MIME type |
 
+!!! warning "Sanitise the file name"
+    A `filename` containing reserved characters (`#`, spaces, non-ASCII
+    text…) is rejected with **HTTP 400** ("must be url encoded"; seen
+    2026-11-02). The simplest fix is to send an ASCII-only name — replace
+    everything outside `A–Z a–z 0–9 . _ -` with `_`. The name is only a
+    label; it does not have to match the local file. If this step fails
+    after 1-S, the draft created by 1-S is left behind, still empty (see
+    [Recovering from a failed upload](#recovering-from-a-failed-upload)).
+
 **Response — two variants depending on storage backend:**
 
 Audio files are routed to **AWS S3** and return:
@@ -870,7 +967,21 @@ PUT {url}                 # video (GCS)
 Content-Type: {MIME_TYPE}
 ```
 
-Save the `ETag` response header — you need it in the next step.
+Save the `ETag` response header — strip the surrounding double quotes
+before using it in the next step.
+
+Practical notes (from production use, November 2026):
+
+- **Send `Content-Length`.** The S3 signed URL does not accept chunked
+  transfer encoding. Passing `bytes` to `requests.put(data=…)` sets it; a
+  generator or an unsized file wrapper does not.
+- **Use a split timeout.** With `requests`, a single `timeout=600` also
+  applies to each socket write, so a stalled connection is only noticed
+  after ten minutes. `timeout=(90, 300)` (connect/write, read) fails fast.
+- **On failure, request a new signed URL (6-A) and PUT again** — up to a
+  few attempts. Do not create another episode.
+- For a single-part PUT the returned `ETag` is the **MD5 of the file**, so
+  it doubles as an integrity check against your local copy.
 
 ### 6-C. Notify Upload Completion
 
@@ -879,7 +990,8 @@ POST /v3/upload/{requestUuid}/process_upload?isMumsCompatible=true   # audio
 POST /v3/upload/{uploadId}/process_upload?isMumsCompatible=true      # video
 ```
 
-**Request body (audio):**
+**Request body (audio, S3)** — the form in production use since June 2026
+(single-part, identified by `fileKey`):
 ```json
 {
   "userId": YOUR_USER_ID,
@@ -887,13 +999,16 @@ POST /v3/upload/{uploadId}/process_upload?isMumsCompatible=true      # video
   "origin": "episode-media:upload",
   "caption": "episode.mp3",
   "isExtractedFromVideo": false,
-  "isMultipartUpload": true,
-  "parts": [{ "partNumber": 1, "etag": "9e3290d363f9552ada7cb4fa412a9fc7" }],
+  "isMultipartUpload": false,
+  "fileKey": "b8c96d9c-1d37-45a5-7ba3-2dcfb17e1fdc/episode.mp3",
   "uploadId": "b8c96d9c-1d37-45a5-7ba3-2dcfb17e1fdc",
   "episodeId": 120525547,
   "stationId": YOUR_STATION_ID
 }
 ```
+
+`fileKey` and `uploadId` (= `requestUuid`) both come from the 6-A response.
+No `parts` array is sent for a single-part S3 upload.
 
 **Request body (video):**
 ```json
@@ -915,8 +1030,11 @@ POST /v3/upload/{uploadId}/process_upload?isMumsCompatible=true      # video
 |-----------|------|-------------|
 | `uploadType` | string | `"default"` for audio; `"video"` for video (**not** `"audio"`) |
 | `isExtractedFromVideo` | boolean | `true` for mp4/mov; `false` for audio-only |
-| `parts` | array | List of ETags from the storage PUT response |
+| `isMultipartUpload` | boolean | `false` with `fileKey` for the S3 audio path; `true` with `parts` for the GCS path |
+| `fileKey` | string | S3 audio path only — `fileKey` from 6-A |
+| `parts` | array | GCS path only — list of `{partNumber, etag}` from the storage PUT response |
 | `uploadId` | string | For audio: use `requestUuid` from 6-A. For video: use `uploadId` from 6-A |
+| `episodeId` | integer | The Anchor ID of the episode to attach the media to. It may be an **existing** episode — see [Replacing the audio of a published episode](#replacing-the-audio-of-a-published-episode) |
 
 ### 6-D. Poll for Media Validation
 
@@ -925,16 +1043,98 @@ GET /v3/upload/media/{requestUuid}?includeMediaValidation=true&isMumsCompatible=
 GET /v3/upload/media/{uploadId}?includeMediaValidation=true&isMumsCompatible=true     # video
 ```
 
-| Response field | Description |
-|----------------|-------------|
-| `status` | `"processing"` / `"completed"` / `"failed"` |
-| `mediaType` | `"video"` / `"audio"` |
-| `durationInMilliseconds` | Duration in ms |
-| `validationStatus` | Validation result |
+Two response shapes exist; handle both:
 
-Poll until `status` is `"completed"`.
+| Shape | Where the state is | Fields |
+|-------|--------------------|--------|
+| Older / GCS | top-level `status`: `"processing"` / `"completed"` / `"failed"` | `mediaType`, `durationInMilliseconds`, `validationStatus` |
+| Newer / S3 audio | nested `request.state`: `"requested"` / `"processing"` / `"completed"` / `"failed"` | `data`, top-level `isAnchorFormatFileReady` (boolean) |
+
+Treat the upload as finished when `status` is `"completed"`, **or**
+`request.state` is `"completed"`, **or** `isAnchorFormatFileReady` is `true`.
+Treat `"failed"` in either field as an error. In production the audio path
+took about 40 seconds from the end of the PUT.
+
+The newer shape may not carry a duration (it can read as 0 seconds right
+after the upload). Take the duration from `totalDuration` in `/overview`
+(1-B) instead.
 
 !!! note "Audio polling may return 404 transiently"
     For audio (S3) uploads, the poll endpoint sometimes returns HTTP 404
     for 30–60 seconds after `process_upload` completes before the record
     becomes available. Retry with backoff up to ~300 seconds.
+
+---
+
+## Recovering from a Failed Upload
+
+Episode creation is three independent calls (1-S → 6-A…6-D → 1-C), so a
+failure in the middle leaves a **draft behind**. If it failed before the
+media was processed, the draft is empty: no title, no media, no publish time
+(`title: null` in `episodePage`). If it failed after 6-D but before 1-C, the
+draft already has the media attached but still no title or publish time.
+
+- **Do not start over** with another 1-S call — that creates a second
+  episode. Reuse the draft's Anchor ID: continue from 6-A if it is empty, or
+  go straight to 1-C if the media is already attached.
+- Before reusing it, check it via `/overview`: `isPublished` false, no
+  `publishOn` / `publishOnUnixTimestamp`, blank `title` — and
+  `totalDuration` 0 if you are about to upload. If it has a title or a
+  publish time, it is somebody's real episode — stop.
+- In the browser, an unfinished draft can be reopened at
+  `https://creators.spotify.com/pod/show/{SHOW_ID}/episode/{EPISODE_ID}/wizard`
+  and resumes at the Details step.
+- If you do not want the draft, delete it with 1-Z.
+
+---
+
+## Replacing the Audio of a Published Episode
+
+The upload steps are generic: `process_upload` (6-C) attaches media to
+whatever `episodeId` you give it. Running **only 6-A → 6-D against an
+existing episode** swaps its audio and leaves everything else alone
+(first done on a published production episode on 2026-10-11, repeated
+since).
+
+1. Resolve the Anchor ID (1-A) and record the current `/overview` values:
+   `title`, `description`, `publishOn`, `isPublished`, `totalDuration`.
+2. 6-A — get a signed URL for the new file.
+3. 6-B — PUT the new file.
+4. 6-C — `process_upload` with `episodeId` set to the existing Anchor ID.
+   The payload is identical to a first-time upload.
+5. 6-D — poll until processing completes (about 40 s in our runs).
+6. **Do not call 1-S and do not call 1-C.** Skipping 1-S means no new
+   episode appears; skipping 1-C means title, description and publish date
+   are never touched (and `publishOn` of a published episode could not be
+   changed there anyway).
+7. Read `/overview` again: `title` / `description` / `publishOn` /
+   `isPublished` must be unchanged and `totalDuration` must equal the new
+   file's length.
+
+Things to expect afterwards:
+
+- `/overview` reflects the new duration immediately. The duration exposed
+  through `spotifyconnector`'s `episodes()` (Spotify's public catalogue
+  cache) lagged behind and still showed the old length right after the
+  swap. Verify with `/overview`, not with the catalogue.
+- The key is `totalDuration` in `/overview`; `durationInMilliseconds`
+  exists only in the upload poll response.
+- A YouTube channel fed by the show's RSS feed does **not** pick up replaced
+  audio automatically (the already-ingested video keeps the old audio),
+  whereas edits to the episode description did propagate to the YouTube
+  video description within about 40 minutes in our test (2026-12-02).
+
+### Checking which file is live
+
+The RSS `<enclosure>` URL has the form
+
+```
+https://anchor.fm/s/{webStationId}/podcast/play/{ANCHOR_ID}/{URL-encoded CloudFront URL}
+```
+
+URL-decode the last segment to get the direct CloudFront URL. A `HEAD`
+request on that direct URL returns an `ETag` equal to the **MD5 of the
+uploaded file**, so you can tell whether the live audio is the file you have
+locally without downloading it (48 of 48 episodes matched, 2026-12-02).
+Prefer the direct URL for such checks — requests through the `/play/`
+redirect may be counted as plays or downloads.

@@ -1,5 +1,101 @@
 # Changelog
 
+## 2026-12-09 — Persisted queries, operation catalogue, upload and state corrections
+
+**Source:** Changes observed in the author's production scripts between
+August and December 2026, plus a fresh extraction of the three public
+web-app bundles on 2026-12-09. Statements dated earlier than 2026-12-09 were
+observed on that date and not re-run for this update; in particular **no
+authenticated API call was made on 2026-12-09**.
+
+### GraphQL — breaking change
+
+- **Persisted queries became mandatory** between 2026-09-28 and 2026-10-01.
+  Raw query strings return `PersistedQueryIdMissing`; a self-computed hash
+  returns `PersistedQueryNotFound`; `"query": ""` plus the extension returns
+  HTTP 400. Only `operationName` + the registered `sha256Hash` works
+  (resolved 2026-11-09). Introspection and ad-hoc nested queries are gone.
+  This supersedes the 2026-06-11 entry below.
+- **Hashes are in the public JavaScript bundles** (no login): analytics,
+  interactivity and dashboard. Added the request format, an extractor, and
+  `tools/s4c_pq.py` to the repository.
+- **New page: [Operation Catalogue](operations.md)** — all 245 registered
+  operations (185 queries, 60 mutations) with variables, as of 2026-12-09.
+- Replaced the June reconstructions in the Engagement / Benchmark /
+  Discovery / Segmented Audience / Overview / AI Insights sections with the
+  **currently registered documents**. Check the variables before calling:
+  for example `getEngagementStats` and `getEngagementStatsNRT` require
+  `$hasComments`, and `getPerformanceStats` / `getPerformanceStatsNRT`
+  require `$includeOffPlatform`.
+- **No longer registered:** `getAudienceGrowthTimeSeries`,
+  `getAudienceGrowthMetricSummary`, `getAudienceGrowthInsights`,
+  `getShowSegmentedAudienceTimeSeries` (use `getShowSegmentedAudience`),
+  `getShowAudienceAllPlatformsStats`, `getShowAudienceAllPlatformsGeoStats`,
+  `getShowAudienceDemographicsStats`, `getShowAudienceDiscoveryStats`,
+  `getShowOnSpotifyStats`, `getShowOnSpotifyStatsNRT`.
+- **Metric renames** (2026-11-09, identical values under both names):
+  `*_PLAYS_AND_DOWNLOADS` → `*_PLAYS_AND_OFF_PLATFORM_DOWNLOADS`;
+  `EPISODE_ALL_PLATFORMS_LISTENERS` →
+  `EPISODE_PLAYS_AND_OFF_PLATFORM_DOWNLOADS_AUDIENCE`.
+  `SHOW_ALL_PLATFORMS_LISTENERS` was removed from the enum.
+  `SHOW_IMPRESSIONS_FUNNEL` is no longer requested by any registered document.
+- **Comments:** documented `getCommentsAcrossEpisodes` (the registered way to
+  read comments across a show) and `getEpisodesForShow` for publish dates;
+  `unblockUserForShow` and `createTopLevelComment` are confirmed to exist;
+  listed the other interactivity operations. Corrected variable types
+  (`CommentUri`, `EpisodeUri`, `Long` for poll dates).
+- `showsForUser` section renamed to **`getShowsForUser`** and rewritten for
+  the registered operations (`getShowsForUser`, `WebGetUserShows`); removed
+  a real show name and ID from the sample response.
+- Chapter and transcript mutations are now known by name from the dashboard
+  bundle (not executed).
+
+### REST
+
+- **Fixed wrong sample timestamps.** `1748732400` is in 2025; the correct
+  value for 2026-05-31T21:00:00Z is `1780261200`. The cURL sample also paired
+  it with an ISO string one day off.
+- **State matrix extended** with *Overdue*, and `isDraft` documented as
+  unusable (it is `true` for scheduled episodes; confirmed 2026-11-08).
+  Corrected the claim that scheduling flips `isPublished` to `true`.
+- `/overview` fields added: `publishOnUnixTimestamp`, `isDraft`,
+  `totalDuration`, `episodeAudios`. The "drafts return 403" warning is
+  narrowed — it did not hold for an empty draft in November 2026.
+- 1-L sample: `userId` placeholder corrected (`YOUR_USER_ID`).
+- 1-T: resend the full object; `podcastDescription` is plain text.
+- 1-X: documented `episodePage` (lists scheduled episodes and drafts, with
+  paging). 1-Y: `/v3/stations/status` returns 403 with the script token.
+- **Upload flow:** file names must be ASCII-safe (HTTP 400 otherwise);
+  `Content-Length` and split timeouts for the PUT; the S3 audio
+  `process_upload` body uses `fileKey` + `isMultipartUpload: false`; the poll
+  response has a second shape (`request.state`, `isAnchorFormatFileReady`).
+- **New sections:** *Recovering from a failed upload* and *Replacing the
+  audio of a published episode* (run 6-A…6-D only), including how to check
+  the live file through the RSS enclosure's CloudFront `ETag`.
+
+### Browser automation
+
+- Corrected the page's premise: an upload API does exist (documented in REST
+  since June); Playwright is needed for re-dating published episodes.
+- **Fixed the contradictory `1970-01-01` troubleshooting row** — the cause is
+  an ISO string sent as `publishOn`, not seconds versus milliseconds.
+- Added: Braze announcement modals blocking clicks (2026-11-11) with an
+  init-script remover, pinning `locale="en-US"`, and the draft-resume URL.
+- "htmlDescription" corrected to the actual field name `description`.
+
+### Recipes
+
+- Recipes 3 and 4 rewritten for persisted queries (they sent `"query": ""`).
+  Recipe 3 now pages. Added Recipe 5 (list registered operations).
+- Media upload recipe aligned with the corrected flow.
+
+### All pages
+
+- "Last research" dates updated; added a note on how to read confidence
+  markings. Both language versions were brought back in sync.
+
+---
+
 ## 2026-10-17 — `sp_key` cookie no longer required
 
 **Source:** Re-authentication after a cookie expiry, followed by controlled tests.
@@ -251,8 +347,9 @@ See [GraphQL API → Analytics Queries](graphql.md#analytics-queries-verified).
 semantics throughout this documentation.**
 
 - Spotify redefined **Plays** as **30+ seconds listened = 1 play**, aligning
-  with the AMP (Audience Measurement Principles) industry standard. Previously
-  a play was counted on start.
+  with the Podcast Plays definition of the AMP (Alliance for Measurement in
+  Podcasting). Previously a play was counted on start. Source: Spotify
+  Newsroom, [2026-06-11](https://newsroom.spotify.com/2026-06-11/spotify-for-creators-tools-plays-analytics-updates/).
 - The S4C dashboard headline metric for all platforms switched from
   **Streams + Downloads** to **Plays + Downloads**. The old Streams + Downloads
   figure remains available but is demoted to "reference" status.
@@ -272,6 +369,7 @@ production show.
 
 - **Confirmed `/v2/graph-pq` accepts full GraphQL query strings** — Persisted
   Queries are not required, and schema introspection is enabled
+  *(no longer true since October 2026 — see the 2026-12-09 entry)*
 - Discovered the real access path for analytics data: browser-captured
   operation names (`getShowAudienceAllPlatformsStats` etc.) are **not**
   top-level Query fields; data is accessed via
@@ -379,10 +477,10 @@ Confirmed absence:
 
 ---
 
-## Endpoint Count Summary (as of 2026-06-12)
+## Coverage Summary (as of 2026-12-09)
 
 | Category | Count |
 |----------|-------|
-| anchor.fm REST endpoints (1-A to 1-Z) | 26 (including sub-endpoints in 1-V, 1-W, 6-A to 6-D) |
-| GraphQL queries | ~50 |
-| GraphQL mutations | ~15 |
+| anchor.fm REST sections | 26 lettered sections (1-A to 1-Z) plus the media upload flow (6-A to 6-D); several sections group more than one endpoint |
+| GraphQL operations registered in the public bundles | 245 (185 queries, 60 mutations) — all listed in the [Operation Catalogue](operations.md) |
+| GraphQL operations described in detail | about 60, on the [GraphQL API](graphql.md) page |

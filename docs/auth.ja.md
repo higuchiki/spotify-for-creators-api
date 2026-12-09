@@ -34,6 +34,9 @@ sp_dc クッキー
 4. **Application → Cookies → `https://creators.spotify.com`** に移動する
 5. `sp_dc` の **Value** 列をコピーする
 
+`sp_dc` は長持ちするが期限はある。`_authenticate()` が失敗し始めたら、上の手順をやり直して
+保存してある値を入れ替える。
+
 ---
 
 ## Step 2 — Show ID の確認
@@ -70,8 +73,11 @@ connector = SpotifyConnector(
     sp_key="",  # 引数は必須だが値は使われない（sp_dc のみで認証）
 )
 connector._authenticate()   # 内部メソッド
-bearer = connector._bearer  # 内部プロパティ — 短命な JWT
+bearer = connector._bearer  # 内部プロパティ — 短命なアクセストークン
 ```
+
+Bearer トークンは短命。長時間動かすジョブは、トークンを実行をまたいで使い回さず
+`_authenticate()` を呼び直すこと。
 
 !!! note
     `_authenticate()` と `_bearer` は `spotifyconnector` ライブラリの内部（プライベート）属性。
@@ -107,8 +113,11 @@ headers_post = {
 ```
 
 !!! warning
-    POST リクエストには `Origin` と `Referer` ヘッダーが必要。
+    anchor.fm REST API への POST リクエストには `Origin` と `Referer` ヘッダーが必要。
     省略するとサーバーにリクエストが拒否される場合がある。
+
+GraphQL エンドポイントは同じ Bearer トークンを使うが、リクエストボディが異なる —
+[GraphQL API → リクエスト形式](graphql.md#request-format) を参照。
 
 ---
 

@@ -19,6 +19,18 @@ SP_DC=your_sp_dc_value_here
 SHOW_ID=your_show_id_here
 ```
 
+The GraphQL recipes (3 and 4) also need `tools/s4c_pq.py` from the
+[repository](https://github.com/higuchiki/spotify-for-creators-api/blob/main/tools/s4c_pq.py)
+on your import path — it reads the persisted-query hashes from the public
+web-app bundles. See [GraphQL API → Request Format](graphql.md#request-format).
+
+!!! warning "Recipes 3 and 4 were rewritten in December 2026"
+    The earlier versions sent `"query": ""`, which the endpoint has rejected
+    since October 2026. The versions below use the persisted-query format.
+    The request shape is the one in production use for analytics and comment
+    reads; the two **mutations** in Recipe 4 have not been re-run since the
+    change — try them on a disposable show first.
+
 ---
 
 ## Recipe 1 — Update Episode Metadata
@@ -98,6 +110,7 @@ payload = {
     "publishOn":                PUBLISH_ON_UNIX,   # Unix integer (ISO string silently corrupts)
     "wizardDraftedToPublishOn": PUBLISH_ON_ISO,    # ISO 8601 string (integer returns HTTP 400)
 }
+# Note: publishOn of an already *published* episode cannot be changed here.
 r = requests.post(
     f"{BASE}/v3/episodes/{anchor_id}/update?isMumsCompatible=true",
     json=payload,
@@ -112,7 +125,10 @@ r = requests.get(
     headers=headers_get,
 )
 ep = r.json()
-if not ep["isPublished"] and ep.get("publishOn"):
+# Compare the stored Unix value — a 200 response alone does not prove the
+# schedule was stored correctly.
+assert ep.get("publishOnUnixTimestamp") == PUBLISH_ON_UNIX, ep.get("publishOn")
+if not ep["isPublished"]:
     print(f"Scheduled for: {ep['publishOn']}")
 ```
 
@@ -161,13 +177,16 @@ print(f"Web ID:     {ids['webStationId']}")
 
 ## Recipe 3 — Fetch All Comments for an Episode
 
-Retrieve all published and pending-review comments for a given episode.
+Retrieve all published and pending-review comments for a given episode,
+following `nextPageToken` until the last page.
 
 ```python
 import os
 import requests
 from dotenv import load_dotenv
 from spotifyconnector import SpotifyConnector
+
+import s4c_pq   # tools/s4c_pq.py from the repository
 
 load_dotenv()
 sp_dc   = os.environ["SP_DC"]
@@ -192,78 +211,75 @@ headers = {
     "Accept": "application/json",
 }
 
-payload = {
-    "operationName": "getCommentsForEpisode",
-    "variables": {
-        "episodeUri": f"spotify:episode:{SPOTIFY_EP_ID}",
-        "primaryFilters": [
-            "LIST_COMMENT_PRIMARY_FILTER_PUBLISHED",
-            "LIST_COMMENT_PRIMARY_FILTER_NEEDS_REVIEW",
-        ],
-        "commentTypesFilters": [
-            "LIST_COMMENT_TYPE_FILTER_ROOT",
-            "LIST_COMMENT_TYPE_FILTER_REPLY",
-        ],
-        "secondaryFilters": [],
-        "repliesFilter": [
-            "LIST_COMMENT_PRIMARY_FILTER_PUBLISHED",
-            "LIST_COMMENT_PRIMARY_FILTER_NEEDS_REVIEW",
-        ],
-        "pageSize": 15,
-    },
-    "query": "",   # server uses persisted query; include the query body if needed
+# operationName -> sha256, read from the public bundles (no login needed)
+HASHES = {name: op["hash"] for name, op in s4c_pq.discover().items()}
+
+
+def graphql(operation, variables):
+    r = requests.post(
+        GRAPHQL_URL,
+        json={
+            "operationName": operation,
+            "variables": variables,
+            "extensions": {
+                "persistedQuery": {"version": 1, "sha256Hash": HASHES[operation]}
+            },
+        },
+        headers=headers,
+        timeout=30,
+    )
+    r.raise_for_status()
+    body = r.json()
+    if body.get("errors"):          # rejected calls arrive as HTTP 200 + errors
+        raise RuntimeError(f"{operation}: {body['errors']}")
+    return body["data"]
+
+
+BOTH = [
+    "LIST_COMMENT_PRIMARY_FILTER_PUBLISHED",
+    "LIST_COMMENT_PRIMARY_FILTER_NEEDS_REVIEW",
+]
+variables = {
+    "episodeUri": f"spotify:episode:{SPOTIFY_EP_ID}",
+    "primaryFilters": BOTH,
+    "commentTypesFilters": [
+        "LIST_COMMENT_TYPE_FILTER_ROOT",
+        "LIST_COMMENT_TYPE_FILTER_REPLY",
+    ],
+    "secondaryFilters": [],
+    "repliesFilter": BOTH,
+    "pageSize": 15,
+    "pageToken": "",
 }
 
-r = requests.post(GRAPHQL_URL, json=payload, headers=headers)
-r.raise_for_status()
-data = r.json()
-print(data)
+
+comments = []
+while True:
+    data = graphql("getCommentsForEpisode", variables)
+    # Registered document (2026-12-09):
+    # episodeByUri.mostRecentCommentsOrReplies { nextPageToken commentsOrReplies { … } }
+    page = data["episodeByUri"]["mostRecentCommentsOrReplies"]
+    comments.extend(page.get("commentsOrReplies") or [])
+    if not page.get("nextPageToken"):
+        break
+    variables["pageToken"] = page["nextPageToken"]
+
+print(f"{len(comments)} comment(s) fetched")
 ```
+
+To see exactly which fields come back, print the registered document:
+`python tools/s4c_pq.py show getCommentsForEpisode`.
 
 ---
 
 ## Recipe 4 — Approve and Reply to a Comment
 
-Approve a pending comment and post a creator reply.
+Approve a pending comment and post a creator reply. Reuses `graphql()` and
+`HASHES` from Recipe 3.
 
 ```python
-import os
-import requests
-from dotenv import load_dotenv
-from spotifyconnector import SpotifyConnector
-
-load_dotenv()
-sp_dc   = os.environ["SP_DC"]
-show_id = os.environ["SHOW_ID"]
-
-COMMENT_URI   = "spotify:comment:7cXkaBSy1gocZ0hAtS9WsJ"
-REPLY_TEXT    = "Thank you for your comment!"
-GRAPHQL_URL   = "https://creators-graph.spotify.com/v2/graph-pq"
-
-connector = SpotifyConnector(
-    base_url="https://generic.wg.spotify.com/podcasters/v0",
-    client_id="05a1371ee5194c27860b3ff3ff3979d2",
-    podcast_id=show_id,
-    sp_dc=sp_dc,
-    sp_key="",  # required arg, but ignored — sp_dc alone authenticates
-)
-connector._authenticate()
-bearer = connector._bearer
-
-headers = {
-    "Authorization": f"Bearer {bearer}",
-    "Content-Type": "application/json",
-    "Accept": "application/json",
-}
-
-def graphql(operation, variables):
-    r = requests.post(
-        GRAPHQL_URL,
-        json={"operationName": operation, "variables": variables, "query": ""},
-        headers=headers,
-    )
-    r.raise_for_status()
-    return r.json()
+COMMENT_URI = "spotify:comment:7cXkaBSy1gocZ0hAtS9WsJ"
+REPLY_TEXT  = "Thank you for your comment!"
 
 # Approve
 graphql("publishCommentByCommentUri", {"commentUri": COMMENT_URI})
@@ -277,14 +293,38 @@ graphql(
 print("Reply posted")
 ```
 
+Both are public-facing writes: an approved comment and a reply are visible
+to listeners immediately, and there is no "un-approve".
+
+---
+
+## Recipe 5 — List the Registered GraphQL Operations
+
+No account needed. Prints every operation the web app has registered,
+with its variables, and the full text of one of them.
+
+```python
+import s4c_pq   # tools/s4c_pq.py from the repository
+
+ops = s4c_pq.discover()
+print(len(ops), "operations")
+for name, op in sorted(ops.items()):
+    print(op["type"], op["source"], name, s4c_pq.variables(op["doc"]))
+
+print(s4c_pq.print_document(ops["getShowMetadata"]["doc"]))
+```
+
 ---
 
 ## Media Upload
 
-Upload an audio or video file to an existing episode.
+Upload an audio or video file to an existing episode. Pointing this at a
+**published** episode replaces its audio — see
+[REST API → Replacing the audio of a published episode](rest-api.md#replacing-the-audio-of-a-published-episode).
 
 ```python
 import os
+import re
 import time
 import requests
 from dotenv import load_dotenv
@@ -334,63 +374,96 @@ user_id    = ids["userId"]
 # Step 1: Get signed URL
 # Audio → S3 (returns requestUuid/signedUrl/fileKey)
 # Video → GCS (returns uploadId/url/headers)
-filename  = os.path.basename(FILE_PATH)
+# The filename is only a label, but reserved characters (#, spaces, non-ASCII)
+# make this call fail with HTTP 400 — send an ASCII-only name.
+stem, ext = os.path.splitext(os.path.basename(FILE_PATH))
+filename  = (re.sub(r"[^A-Za-z0-9._-]+", "_", stem).strip("_") or "episode") + ext.lower()
 mime_type = "audio/mp3"   # adjust for video: "video/mp4"
 r = requests.get(
-    f"{BASE}/v3/episodes/{anchor_id}/upload/signedUrl"
-    f"?filename={filename}&type={mime_type}&isMumsCompatible=true",
+    f"{BASE}/v3/episodes/{anchor_id}/upload/signedUrl",
+    params={"filename": filename, "type": mime_type, "isMumsCompatible": "true"},
     headers=headers_get,
+    timeout=30,
 )
+r.raise_for_status()
 signed = r.json()
 
 # Detect storage backend by response shape
-if "signedUrl" in signed:          # S3 (audio)
-    request_uuid = signed["requestUuid"]
-    signed_url   = signed["signedUrl"]
+is_s3 = "signedUrl" in signed
+if is_s3:                           # S3 (audio)
+    upload_id  = signed["requestUuid"]
+    file_key   = signed["fileKey"]
+    signed_url = signed["signedUrl"]
 else:                               # GCS (video)
-    request_uuid = signed["uploadId"]
-    signed_url   = signed["url"]
+    upload_id  = signed["uploadId"]
+    signed_url = signed["url"]
 
 # Step 2: PUT to storage
+# bytes → requests sets Content-Length (S3 rejects chunked encoding).
+# timeout=(connect/write, read): fail fast if the connection stalls.
 with open(FILE_PATH, "rb") as f:
     file_data = f.read()
 
-r = requests.put(signed_url, data=file_data, headers={"Content-Type": mime_type})
-etag = r.headers["ETag"].strip('"')
+r = requests.put(
+    signed_url,
+    data=file_data,
+    headers={"Content-Type": mime_type},
+    timeout=(90, 300),
+)
+r.raise_for_status()
+etag = r.headers.get("ETag", "").strip('"')   # single-part PUT: MD5 of the file
 
 # Step 3: Notify completion
 payload = {
-    "userId":              user_id,
-    "uploadType":          "default",        # "default" for audio; "video" for video
-    "origin":              "episode-media:upload",
-    "caption":             filename,
+    "userId":               user_id,
+    "uploadType":           "default",        # "default" for audio; "video" for video
+    "origin":               "episode-media:upload",
+    "caption":              filename,
     "isExtractedFromVideo": False,            # True for mp4/mov
-    "isMultipartUpload":   True,
-    "parts":               [{"partNumber": 1, "etag": etag}],
-    "uploadId":            request_uuid,      # requestUuid for S3, uploadId for GCS
-    "episodeId":           anchor_id,
-    "stationId":           station_id,
+    "uploadId":             upload_id,        # requestUuid for S3, uploadId for GCS
+    "episodeId":            anchor_id,
+    "stationId":            station_id,
 }
+if is_s3:
+    payload.update({"isMultipartUpload": False, "fileKey": file_key})
+else:
+    payload.update({"isMultipartUpload": True,
+                    "parts": [{"partNumber": 1, "etag": etag}]})
 requests.post(
-    f"{BASE}/v3/upload/{request_uuid}/process_upload?isMumsCompatible=true",
+    f"{BASE}/v3/upload/{upload_id}/process_upload?isMumsCompatible=true",
     json=payload,
     headers=headers_post,
+    timeout=30,
 ).raise_for_status()
 
 # Step 4: Poll until complete (audio may return 404 for ~60s after process_upload)
-for _ in range(60):
+# Two response shapes exist: top-level "status", or nested "request.state"
+# plus "isAnchorFormatFileReady".
+deadline = time.monotonic() + 300          # stop polling about 5 minutes from now
+while True:
     r = requests.get(
-        f"{BASE}/v3/upload/media/{request_uuid}?includeMediaValidation=true&isMumsCompatible=true",
+        f"{BASE}/v3/upload/media/{upload_id}?includeMediaValidation=true&isMumsCompatible=true",
         headers=headers_get,
+        timeout=30,
     )
-    if r.status_code == 404:
-        time.sleep(5)
-        continue
-    status = r.json().get("status")
-    if status == "completed":
-        print("Upload complete")
-        break
-    elif status == "failed":
-        raise RuntimeError("Upload failed")
+    if r.status_code != 404:               # a 404 means the record is not visible yet — keep waiting
+        r.raise_for_status()               # any other HTTP error is a real failure
+        body   = r.json()
+        status = body.get("status") or (body.get("request") or {}).get("state")
+        if status == "completed" or body.get("isAnchorFormatFileReady"):
+            print("Upload complete")
+            break
+        if status == "failed":
+            raise RuntimeError(f"Upload failed: {body}")
+    if time.monotonic() + 5 > deadline:
+        raise TimeoutError("Media processing still not finished after about 5 minutes")
     time.sleep(5)
+
+# Step 5: Confirm — the authoritative duration is totalDuration (ms) in /overview
+r = requests.get(
+    f"{BASE}/v3/episodes/{anchor_id}/overview?isMumsCompatible=true&returnWebIds=true",
+    headers=headers_get,
+    timeout=30,
+)
+print("Duration (ms):", r.json().get("totalDuration"))
 ```
