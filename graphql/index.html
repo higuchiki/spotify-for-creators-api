@@ -3170,7 +3170,9 @@ need a registered operation that selects the same fields.</p>
 </span></code></pre></div>
 <ul>
 <li>Do <strong>not</strong> send a <code>query</code> field. <code>"query": ""</code> together with the extension
-  returned <code>400 Failed to parse payload</code> (measured 2026-11-09).</li>
+  returned <code>400 Failed to parse payload</code> on 2026-11-09; on 2026-12-24 the
+  same request was accepted. The behaviour is not stable, so leave the field
+  out.</li>
 <li>The hash pins the <strong>document</strong>, not the variables. Any variable the
   registered document declares can be set freely — for example the
   <code>$metricType</code> of <code>getEpisodeTotalByMetric</code> or <code>getShowTopEpisodesByMetric</code>
@@ -3197,7 +3199,7 @@ need a registered operation that selects the same fields.</p>
 </tr>
 <tr>
 <td>The extension <strong>plus</strong> <code>"query": ""</code></td>
-<td>HTTP 400 <code>Failed to parse payload</code></td>
+<td>HTTP 400 <code>Failed to parse payload</code> on 2026-11-09; accepted (normal response) on 2026-12-24</td>
 </tr>
 <tr>
 <td>A registered <code>operationName</code> + its registered hash</td>

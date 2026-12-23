@@ -712,6 +712,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#20261224" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2026年12月24日 — 認証つきの読み取り再実測
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#2026129-persisted-query" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1113,6 +1124,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#20261224" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2026年12月24日 — 認証つきの読み取り再実測
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#2026129-persisted-query" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1497,6 +1519,29 @@
 
 
 <h1 id="_1">更新履歴<a class="headerlink" href="#_1" title="Permanent link">&para;</a></h1>
+<h2 id="20261224">2026年12月24日 — 認証つきの読み取り再実測<a class="headerlink" href="#20261224" title="Permanent link">&para;</a></h2>
+<p><strong>情報源：</strong> 2026-12-24 に本番の番組に対して行った読み取り専用の呼び出し（GraphQL の query と
+REST の GET のみ。mutation なし）。</p>
+<ul>
+<li>生の <code>query</code> 文字列とスキーマのイントロスペクションは、今も <code>PersistedQueryIdMissing</code> を返す。</li>
+<li><strong>訂正：</strong> 登録済みハッシュに <code>"query": ""</code> を付けたリクエストは<strong>受理された</strong>
+  （2026-11-09 は HTTP 400 だった）。それでもこのフィールドは付けないこと →
+  <a href="../graphql/#request-format">リクエスト形式</a>。</li>
+<li><code>getEpisodePerformanceStatsNRT</code> は新しいハッシュで登録し直されていた。新しいドキュメントの
+  ルートフィールドは <code>episodeByUri</code> ではなく <code>coreEpisode(coreEpisodeRequest: …)</code>。以前のハッシュも
+  <strong>まだ受理され</strong>、<code>episodeByUri</code> で応答する。ハッシュを固定しているクライアントはそのまま動くが、
+  ハッシュを自動で取り直すクライアントは新しいルートフィールドを読む必要がある。</li>
+<li>登録済みハッシュで実行に成功：<code>getPerformanceStatsNRT</code>・<code>getPerformanceStats</code>・
+  <code>getShowAllPlatformsStatsNRT</code>・<code>getShowStreamsAndDownloadsDaily</code>・<code>getShowSegmentedAudience</code>・
+  <code>getShowsForUser</code>・<code>WebGetUserShows</code>。</li>
+<li><code>getShowDiscoveryFunnelStats</code> は <code>WINDOW_LAST_THIRTY_DAYS</code> と <code>WINDOW_LAST_NINETY_DAYS</code> では動くが、
+  <code>WINDOW_LAST_SEVEN_DAYS</code> では <code>DataFetchingException</code> を返した。</li>
+<li>REST：<code>legacyIds</code>（1-L）・<code>episodePage</code>（1-X）・<code>/overview</code>（1-B）は文書どおりに応答した。
+  オンボーディング系（1-K／1-Y）と <code>/v3/stations/status</code> は、所有者でないアカウントでは
+  403 <code>HOSTED_OWNER_ONLY</code> を返したため、パスに入れる ID は未確定のまま。</li>
+<li>2026-12-09 以降のバンドルの変化：現在 246 操作（追加：<code>getShowConsumptionOrder</code>／削除：なし）。<a href="../operations/">操作一覧</a>は 2026-12-09 の抽出のまま — 今日の一覧は <code>python tools/s4c_pq.py catalogue</code> で得られる。</li>
+<li>再実測していないもの：mutation、アップロード、その他書き込みを伴うもの。</li>
+</ul>
 <h2 id="2026129-persisted-query">2026年12月9日 — Persisted Query、操作一覧、アップロードと状態判定の訂正<a class="headerlink" href="#2026129-persisted-query" title="Permanent link">&para;</a></h2>
 <p><strong>調査方法：</strong> 2026年8月〜12月に著者の運用スクリプトで観測した変更と、2026-12-09 に行った
 3つの公開 Web アプリバンドルの再抽出。2026-12-09 より前の日付が付いた記述は、その日に

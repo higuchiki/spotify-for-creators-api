@@ -3414,6 +3414,14 @@ segment as the user ID in 1-K and as the station ID here; which one the
 server actually expects (or whether it accepts both) has <strong>not been
 determined</strong>. The two IDs are different values — see 1-L.</p>
 </div>
+<div class="admonition note">
+<p class="admonition-title">Measured 2026-12-24</p>
+<p>With an account that has access to the show but is not its hosting
+owner, both onboarding endpoints returned <strong>HTTP 403</strong>
+(<code>User lacks some of the required permissions: HOSTED_OWNER_ONLY</code>) with
+either ID in the path, and so did <code>/v3/stations/status</code>. The question
+above therefore stays open.</p>
+</div>
 <p><code>/v3/stations/status</code> returns a list of all shows associated with the
 currently authenticated user in the browser session.</p>
 <div class="admonition warning">

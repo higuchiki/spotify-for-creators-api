@@ -935,8 +935,8 @@ on your import path — it reads the persisted-query hashes from the public
 web-app bundles. See <a href="../graphql/#request-format">GraphQL API → Request Format</a>.</p>
 <div class="admonition warning">
 <p class="admonition-title">Recipes 3 and 4 were rewritten in December 2026</p>
-<p>The earlier versions sent <code>"query": ""</code>, which the endpoint has rejected
-since October 2026. The versions below use the persisted-query format.
+<p>The earlier versions sent <code>"query": ""</code> without a registered hash, which
+the endpoint has rejected since October 2026. The versions below use the persisted-query format.
 The request shape is the one in production use for analytics and comment
 reads; the two <strong>mutations</strong> in Recipe 4 have not been re-run since the
 change — try them on a disposable show first.</p>

@@ -3168,8 +3168,9 @@ Spotify for Creators の新機能の大半を支えている。anchor.fm REST AP
 </span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="p">}</span>
 </span></code></pre></div>
 <ul>
-<li><code>query</code> フィールドは送らない。拡張と一緒に <code>"query": ""</code> を送ると
-  <code>400 Failed to parse payload</code> が返った（2026-11-09 実測）。</li>
+<li><code>query</code> フィールドは送らない。拡張と一緒に <code>"query": ""</code> を送ると、2026-11-09 は
+  <code>400 Failed to parse payload</code> が返り、2026-12-24 は同じリクエストが受理された。
+  挙動が安定しないので、このフィールドは付けない。</li>
 <li>ハッシュが固定するのは<strong>ドキュメント</strong>であって、変数ではない。登録済みドキュメントが
   宣言している変数は自由に設定できる — たとえば <code>getEpisodeTotalByMetric</code> や
   <code>getShowTopEpisodesByMetric</code> の <code>$metricType</code> には、指標 enum の任意の値を渡せる。</li>
@@ -3195,7 +3196,7 @@ Spotify for Creators の新機能の大半を支えている。anchor.fm REST AP
 </tr>
 <tr>
 <td>拡張<strong>と</strong> <code>"query": ""</code></td>
-<td>HTTP 400 <code>Failed to parse payload</code></td>
+<td>2026-11-09 は HTTP 400 <code>Failed to parse payload</code>、2026-12-24 は受理（通常のレスポンス）</td>
 </tr>
 <tr>
 <td>登録済みの <code>operationName</code> + 登録済みのハッシュ</td>

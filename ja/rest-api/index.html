@@ -2876,6 +2876,13 @@ API は先頭の数字だけを整数として解釈するため、<code>"2026"<
 パスの部分が 1-K ではユーザー ID、ここではステーション ID になっている。サーバーが実際に
 どちらを期待するのか（両方受け付けるのか）は<strong>未確定</strong>。2つの ID は別の値 — 1-L を参照。</p>
 </div>
+<div class="admonition note">
+<p class="admonition-title">2026-12-24 実測</p>
+<p>番組にアクセス権はあるがホスティングの所有者ではないアカウントでは、オンボーディング系の
+2つのエンドポイントは、パスにどちらの ID を入れても <strong>HTTP 403</strong>
+（<code>User lacks some of the required permissions: HOSTED_OWNER_ONLY</code>）を返した。
+<code>/v3/stations/status</code> も同じ。上の点は未確定のまま。</p>
+</div>
 <p><code>/v3/stations/status</code> は、ブラウザセッションで認証されているユーザーに紐づく全ショーの
 一覧を返す。</p>
 <div class="admonition warning">

@@ -712,6 +712,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#2026-12-24-authenticated-read-only-re-measurement" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2026-12-24 — Authenticated read-only re-measurement
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#2026-12-09-persisted-queries-operation-catalogue-upload-and-state-corrections" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1113,6 +1124,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#2026-12-24-authenticated-read-only-re-measurement" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2026-12-24 — Authenticated read-only re-measurement
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#2026-12-09-persisted-queries-operation-catalogue-upload-and-state-corrections" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1497,6 +1519,34 @@
 
 
 <h1 id="changelog">Changelog<a class="headerlink" href="#changelog" title="Permanent link">&para;</a></h1>
+<h2 id="2026-12-24-authenticated-read-only-re-measurement">2026-12-24 — Authenticated read-only re-measurement<a class="headerlink" href="#2026-12-24-authenticated-read-only-re-measurement" title="Permanent link">&para;</a></h2>
+<p><strong>Source:</strong> Read-only calls (GraphQL queries and REST GETs, no mutations)
+made on 2026-12-24 against a production show.</p>
+<ul>
+<li>Raw <code>query</code> strings and schema introspection still return
+  <code>PersistedQueryIdMissing</code>.</li>
+<li><strong>Correction:</strong> a registered hash sent together with <code>"query": ""</code> was
+  <strong>accepted</strong> (it returned HTTP 400 on 2026-11-09). Still leave the field
+  out — see <a href="../graphql/#request-format">Request Format</a>.</li>
+<li><code>getEpisodePerformanceStatsNRT</code> was re-registered with a new hash; the new
+  document's root field is <code>coreEpisode(coreEpisodeRequest: …)</code> instead of
+  <code>episodeByUri</code>. The previous hash is <strong>still accepted</strong> and still answers
+  with <code>episodeByUri</code>, so clients that pin a hash keep working — but a client
+  that refreshes the hash automatically must read the new root field.</li>
+<li>Executed successfully with their registered hashes: <code>getPerformanceStatsNRT</code>,
+  <code>getPerformanceStats</code>, <code>getShowAllPlatformsStatsNRT</code>,
+  <code>getShowStreamsAndDownloadsDaily</code>, <code>getShowSegmentedAudience</code>,
+  <code>getShowsForUser</code>, <code>WebGetUserShows</code>.</li>
+<li><code>getShowDiscoveryFunnelStats</code> works for <code>WINDOW_LAST_THIRTY_DAYS</code> and
+  <code>WINDOW_LAST_NINETY_DAYS</code> but returned <code>DataFetchingException</code> for
+  <code>WINDOW_LAST_SEVEN_DAYS</code>.</li>
+<li>REST: <code>legacyIds</code> (1-L), <code>episodePage</code> (1-X) and <code>/overview</code> (1-B)
+  respond as documented. The onboarding endpoints (1-K / 1-Y) and
+  <code>/v3/stations/status</code> returned 403 <code>HOSTED_OWNER_ONLY</code> for a non-owner
+  account, so which ID their path takes remains undetermined.</li>
+<li>Bundle drift since 2026-12-09: 246 operations now (added: <code>getShowConsumptionOrder</code>; removed: none). The <a href="../operations/">Operation Catalogue</a> still shows the 2026-12-09 extraction — run <code>python tools/s4c_pq.py catalogue</code> for today's list.</li>
+<li>Not re-tested: mutations, uploads, and anything that writes.</li>
+</ul>
 <h2 id="2026-12-09-persisted-queries-operation-catalogue-upload-and-state-corrections">2026-12-09 — Persisted queries, operation catalogue, upload and state corrections<a class="headerlink" href="#2026-12-09-persisted-queries-operation-catalogue-upload-and-state-corrections" title="Permanent link">&para;</a></h2>
 <p><strong>Source:</strong> Changes observed in the author's production scripts between
 August and December 2026, plus a fresh extraction of the three public

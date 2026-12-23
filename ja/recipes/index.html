@@ -979,7 +979,7 @@ Persisted Query のハッシュを読み取るスクリプト。
 <a href="../graphql/#request-format">GraphQL API → リクエスト形式</a>を参照。</p>
 <div class="admonition warning">
 <p class="admonition-title">レシピ3・4は2026年12月に書き直した</p>
-<p>以前の版は <code>"query": ""</code> を送っていたが、このエンドポイントは2026年10月から
+<p>以前の版は登録済みハッシュなしで <code>"query": ""</code> を送っていたが、このエンドポイントは2026年10月から
 それを拒否している。以下の版は Persisted Query 形式を使う。
 リクエストの形は、アナリティクスとコメントの読み取りで実運用している形。レシピ4の
 2つの <strong>mutation</strong> は、変更後に再実行していない — まず使い捨てのショーで試すこと。</p>
