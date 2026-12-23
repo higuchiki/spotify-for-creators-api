@@ -759,6 +759,12 @@ GET /v3/stations/status?isMumsCompatible=true
     パスの部分が 1-K ではユーザー ID、ここではステーション ID になっている。サーバーが実際に
     どちらを期待するのか（両方受け付けるのか）は**未確定**。2つの ID は別の値 — 1-L を参照。
 
+!!! note "2026-12-24 実測"
+    番組にアクセス権はあるがホスティングの所有者ではないアカウントでは、オンボーディング系の
+    2つのエンドポイントは、パスにどちらの ID を入れても **HTTP 403**
+    （`User lacks some of the required permissions: HOSTED_OWNER_ONLY`）を返した。
+    `/v3/stations/status` も同じ。上の点は未確定のまま。
+
 `/v3/stations/status` は、ブラウザセッションで認証されているユーザーに紐づく全ショーの
 一覧を返す。
 

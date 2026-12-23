@@ -11,7 +11,7 @@ This site documents the internal HTTP and GraphQL APIs powering
 discovered through browser traffic analysis, GraphQL schema introspection,
 and JavaScript bundle AST analysis.
 
-**Last research: 2026-12-09** · [Changelog](changelog.md)
+**Last research: 2026-12-24** · [Changelog](changelog.md)
 
 !!! danger "API change (October 2026): GraphQL now requires persisted queries"
     Since about 2026-10-01 the GraphQL endpoint rejects raw query strings and
@@ -135,7 +135,7 @@ Endpoints were discovered through four complementary methods:
   come from
 
 Initial research: **2026-05-25 to 2026-05-26** /
-Last research: **2026-12-09** (see [Changelog](changelog.md))
+Last research: **2026-12-24** (see [Changelog](changelog.md))
 
 ### How confident is each statement?
 

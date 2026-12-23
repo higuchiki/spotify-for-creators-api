@@ -63,7 +63,7 @@ Endpoints were discovered through four complementary methods:
 4. **Production use** — corrections found while running the author's own publishing and reporting scripts
 
 Initial research: **2026-05-25 to 2026-05-26**
-Last research: **2026-12-09**
+Last research: **2026-12-24**
 
 ## Local docs development
 

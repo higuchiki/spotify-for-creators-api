@@ -1,5 +1,29 @@
 # 更新履歴
 
+## 2026年12月24日 — 認証つきの読み取り再実測
+
+**情報源：** 2026-12-24 に本番の番組に対して行った読み取り専用の呼び出し（GraphQL の query と
+REST の GET のみ。mutation なし）。
+
+- 生の `query` 文字列とスキーマのイントロスペクションは、今も `PersistedQueryIdMissing` を返す。
+- **訂正：** 登録済みハッシュに `"query": ""` を付けたリクエストは**受理された**
+  （2026-11-09 は HTTP 400 だった）。それでもこのフィールドは付けないこと →
+  [リクエスト形式](graphql.md#request-format)。
+- `getEpisodePerformanceStatsNRT` は新しいハッシュで登録し直されていた。新しいドキュメントの
+  ルートフィールドは `episodeByUri` ではなく `coreEpisode(coreEpisodeRequest: …)`。以前のハッシュも
+  **まだ受理され**、`episodeByUri` で応答する。ハッシュを固定しているクライアントはそのまま動くが、
+  ハッシュを自動で取り直すクライアントは新しいルートフィールドを読む必要がある。
+- 登録済みハッシュで実行に成功：`getPerformanceStatsNRT`・`getPerformanceStats`・
+  `getShowAllPlatformsStatsNRT`・`getShowStreamsAndDownloadsDaily`・`getShowSegmentedAudience`・
+  `getShowsForUser`・`WebGetUserShows`。
+- `getShowDiscoveryFunnelStats` は `WINDOW_LAST_THIRTY_DAYS` と `WINDOW_LAST_NINETY_DAYS` では動くが、
+  `WINDOW_LAST_SEVEN_DAYS` では `DataFetchingException` を返した。
+- REST：`legacyIds`（1-L）・`episodePage`（1-X）・`/overview`（1-B）は文書どおりに応答した。
+  オンボーディング系（1-K／1-Y）と `/v3/stations/status` は、所有者でないアカウントでは
+  403 `HOSTED_OWNER_ONLY` を返したため、パスに入れる ID は未確定のまま。
+- 2026-12-09 以降のバンドルの変化：現在 246 操作（追加：`getShowConsumptionOrder`／削除：なし）。[操作一覧](operations.md)は 2026-12-09 の抽出のまま — 今日の一覧は `python tools/s4c_pq.py catalogue` で得られる。
+- 再実測していないもの：mutation、アップロード、その他書き込みを伴うもの。
+
 ## 2026年12月9日 — Persisted Query、操作一覧、アップロードと状態判定の訂正
 
 **調査方法：** 2026年8月〜12月に著者の運用スクリプトで観測した変更と、2026-12-09 に行った

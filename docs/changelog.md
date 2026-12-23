@@ -1,5 +1,34 @@
 # Changelog
 
+## 2026-12-24 — Authenticated read-only re-measurement
+
+**Source:** Read-only calls (GraphQL queries and REST GETs, no mutations)
+made on 2026-12-24 against a production show.
+
+- Raw `query` strings and schema introspection still return
+  `PersistedQueryIdMissing`.
+- **Correction:** a registered hash sent together with `"query": ""` was
+  **accepted** (it returned HTTP 400 on 2026-11-09). Still leave the field
+  out — see [Request Format](graphql.md#request-format).
+- `getEpisodePerformanceStatsNRT` was re-registered with a new hash; the new
+  document's root field is `coreEpisode(coreEpisodeRequest: …)` instead of
+  `episodeByUri`. The previous hash is **still accepted** and still answers
+  with `episodeByUri`, so clients that pin a hash keep working — but a client
+  that refreshes the hash automatically must read the new root field.
+- Executed successfully with their registered hashes: `getPerformanceStatsNRT`,
+  `getPerformanceStats`, `getShowAllPlatformsStatsNRT`,
+  `getShowStreamsAndDownloadsDaily`, `getShowSegmentedAudience`,
+  `getShowsForUser`, `WebGetUserShows`.
+- `getShowDiscoveryFunnelStats` works for `WINDOW_LAST_THIRTY_DAYS` and
+  `WINDOW_LAST_NINETY_DAYS` but returned `DataFetchingException` for
+  `WINDOW_LAST_SEVEN_DAYS`.
+- REST: `legacyIds` (1-L), `episodePage` (1-X) and `/overview` (1-B)
+  respond as documented. The onboarding endpoints (1-K / 1-Y) and
+  `/v3/stations/status` returned 403 `HOSTED_OWNER_ONLY` for a non-owner
+  account, so which ID their path takes remains undetermined.
+- Bundle drift since 2026-12-09: 246 operations now (added: `getShowConsumptionOrder`; removed: none). The [Operation Catalogue](operations.md) still shows the 2026-12-09 extraction — run `python tools/s4c_pq.py catalogue` for today's list.
+- Not re-tested: mutations, uploads, and anything that writes.
+
 ## 2026-12-09 — Persisted queries, operation catalogue, upload and state corrections
 
 **Source:** Changes observed in the author's production scripts between

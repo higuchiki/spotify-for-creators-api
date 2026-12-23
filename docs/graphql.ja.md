@@ -31,8 +31,9 @@ Spotify for Creators の新機能の大半を支えている。anchor.fm REST AP
 }
 ```
 
-- `query` フィールドは送らない。拡張と一緒に `"query": ""` を送ると
-  `400 Failed to parse payload` が返った（2026-11-09 実測）。
+- `query` フィールドは送らない。拡張と一緒に `"query": ""` を送ると、2026-11-09 は
+  `400 Failed to parse payload` が返り、2026-12-24 は同じリクエストが受理された。
+  挙動が安定しないので、このフィールドは付けない。
 - ハッシュが固定するのは**ドキュメント**であって、変数ではない。登録済みドキュメントが
   宣言している変数は自由に設定できる — たとえば `getEpisodeTotalByMetric` や
   `getShowTopEpisodesByMetric` の `$metricType` には、指標 enum の任意の値を渡せる。
@@ -45,7 +46,7 @@ Spotify for Creators の新機能の大半を支えている。anchor.fm REST AP
 |----------|------|
 | 生の `query` 文字列（拡張なし） | `{"errors":[{"message":"PersistedQueryIdMissing", …}]}` |
 | 自分のクエリから自分で計算したハッシュを付けた拡張 | `{"errors":[{"message":"Persisted query not found","extensions":{"classification":"PersistedQueryNotFound"}}]}` |
-| 拡張**と** `"query": ""` | HTTP 400 `Failed to parse payload` |
+| 拡張**と** `"query": ""` | 2026-11-09 は HTTP 400 `Failed to parse payload`、2026-12-24 は受理（通常のレスポンス） |
 | 登録済みの `operationName` + 登録済みのハッシュ | 通常の `{"data": …}` レスポンス |
 
 認証には影響しない。`PersistedQuery*` エラーは認証エラーでは**ない** — Bearer トークンは

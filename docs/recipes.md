@@ -25,8 +25,8 @@ on your import path — it reads the persisted-query hashes from the public
 web-app bundles. See [GraphQL API → Request Format](graphql.md#request-format).
 
 !!! warning "Recipes 3 and 4 were rewritten in December 2026"
-    The earlier versions sent `"query": ""`, which the endpoint has rejected
-    since October 2026. The versions below use the persisted-query format.
+    The earlier versions sent `"query": ""` without a registered hash, which
+    the endpoint has rejected since October 2026. The versions below use the persisted-query format.
     The request shape is the one in production use for analytics and comment
     reads; the two **mutations** in Recipe 4 have not been re-run since the
     change — try them on a disposable show first.

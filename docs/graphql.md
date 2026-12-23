@@ -33,7 +33,9 @@ anchor.fm REST API.
 ```
 
 - Do **not** send a `query` field. `"query": ""` together with the extension
-  returned `400 Failed to parse payload` (measured 2026-11-09).
+  returned `400 Failed to parse payload` on 2026-11-09; on 2026-12-24 the
+  same request was accepted. The behaviour is not stable, so leave the field
+  out.
 - The hash pins the **document**, not the variables. Any variable the
   registered document declares can be set freely — for example the
   `$metricType` of `getEpisodeTotalByMetric` or `getShowTopEpisodesByMetric`
@@ -47,7 +49,7 @@ anchor.fm REST API.
 |----------|--------|
 | A raw `query` string, no extension | `{"errors":[{"message":"PersistedQueryIdMissing", …}]}` |
 | The extension with a hash you computed yourself from your own query | `{"errors":[{"message":"Persisted query not found","extensions":{"classification":"PersistedQueryNotFound"}}]}` |
-| The extension **plus** `"query": ""` | HTTP 400 `Failed to parse payload` |
+| The extension **plus** `"query": ""` | HTTP 400 `Failed to parse payload` on 2026-11-09; accepted (normal response) on 2026-12-24 |
 | A registered `operationName` + its registered hash | Normal `{"data": …}` response |
 
 Authentication is unaffected: a `PersistedQuery*` error is **not** an auth

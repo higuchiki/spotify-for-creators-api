@@ -804,6 +804,13 @@ GET /v3/stations/status?isMumsCompatible=true
     server actually expects (or whether it accepts both) has **not been
     determined**. The two IDs are different values — see 1-L.
 
+!!! note "Measured 2026-12-24"
+    With an account that has access to the show but is not its hosting
+    owner, both onboarding endpoints returned **HTTP 403**
+    (`User lacks some of the required permissions: HOSTED_OWNER_ONLY`) with
+    either ID in the path, and so did `/v3/stations/status`. The question
+    above therefore stays open.
+
 `/v3/stations/status` returns a list of all shows associated with the
 currently authenticated user in the browser session.
 
